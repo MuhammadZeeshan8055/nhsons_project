@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    container_name: nhsons-app
+    ports:
+      - "8000:80"
+    volumes:
+      - .:/app
+      - vendor_data:/app/vendor
+      - ./docker/entrypoint.sh:/entrypoint.d/99-laravel.sh:ro
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: mysql
+      # host.docker.internal = your Windows PC (XAMPP MySQL)
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
+      DB_DATABASE: nhsons
+      DB_USERNAME: root
+      DB_PASSWORD: ""
+      RUN_MIGRATIONS: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - nhsons-net
+
+volumes:
+  vendor_data:
+
+networks:
+  nhsons-net:
+    driver: bridge

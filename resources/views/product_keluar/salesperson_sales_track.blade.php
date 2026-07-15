@@ -1,0 +1,834 @@
+@extends('layouts.master')
+<style>
+    .mt-3{
+         margin-top: 3%;
+    }
+    .date_inputs {
+        display: flex;
+        gap: 20px;
+        align-items: center;
+    }
+    
+    /* Compact print-friendly styles */
+    .salesperson-card {
+        margin-bottom: 15px;
+        background: white;
+        border: 1px solid #ddd;
+        page-break-inside: avoid;
+    }
+    .salesperson-header {
+        background: #3c8dbc;
+        color: white;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: bold;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .salesperson-body {
+        padding: 8px;
+    }
+    
+    /* Excel-like table styling */
+    .bill-flex-row {
+        display: table;
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 0;
+        font-size: 11px;
+        line-height: 1.3;
+    }
+    
+    .bill-info {
+        display: table-cell;
+        width: 90px;
+        padding: 3px 6px;
+        border: 1px solid #ddd;
+        background: #f9f9f9;
+        font-weight: 600;
+        vertical-align: top;
+        font-size: 13px;
+    }
+    
+    .bill-products {
+        display: table-cell;
+        padding: 0;
+        border: 1px solid #ddd;
+        border-left: none;
+        vertical-align: top;
+    }
+    
+    .product-item {
+        padding: 3px 6px;
+        margin: 0;
+        border-bottom: 1px solid #eee;
+        background: white;
+        font-size: 13px;
+        line-height: 1.4;
+    }
+    
+    .product-item:last-child {
+        border-bottom: none;
+    }
+    
+    .product-item hr {
+        display: none;
+    }
+    
+    .product-name {
+        font-weight: 500;
+        color: #333;
+        display: inline-block;
+        min-width: 150px;
+        font-size: 13px;
+    }
+    .product-calc {
+        color: #666;
+        display: inline-block;
+        font-size: 13px;
+    }
+    .profit {
+        font-weight: 600;
+        margin-left: 8px;
+        font-size: 13px;
+    }
+    .profit-positive {
+        color: #000000;
+    }
+    span.sp-total-profit.profit-positive {
+        color: white;
+    }
+    .profit-negative {
+        color: #dd4b39;
+    }
+    
+    .salesperson-footer {
+        background: #00a65a;
+        color: white;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: bold;
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        gap: 30px;
+    }
+    
+    .no-data {
+        text-align: center;
+        padding: 40px;
+        color: #999;
+        font-size: 16px;
+    }
+    .loading-spinner {
+        text-align: center;
+        padding: 50px;
+    }
+    .btn-success {
+        float: right;
+    }
+    
+    .due-receive {
+        display: flex;
+        align-items: center;
+        gap: 50px;
+    }
+
+    /* Simplified Due Section */
+    /* === Due & Receive Sections (Excel style unified with salesperson-card) === */
+    .due-receive {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 20px;
+    }
+    
+    .due-amounts-section,
+    .receive-amounts-section {
+        background: white;
+        border: 1px solid #ddd;
+        font-size: 12px;
+        line-height: 1.4;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+    
+    /* Section headers (colored like salesperson headers) */
+    .due-amounts-header {
+        background: #dd4b39;
+        color: white;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: bold;
+        border-bottom: 1px solid #c43b2d;
+    }
+    
+    .receive-amounts-header {
+        background: #00a65a;
+        color: white;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: bold;
+        border-bottom: 1px solid #008a4d;
+    }
+    
+    /* Excel-like rows */
+    #due-amounts-list,
+    #receive-amounts-list {
+        padding: 0;
+        margin: 0;
+    }
+    
+    .due-bill-block,
+    .receive-bill-block {
+        display: table;
+        width: 100%;
+        border-collapse: collapse;
+        border-bottom: 1px solid #eee;
+    }
+    
+    .due-bill-title,
+    .receive-bill-title {
+        display: table-cell;
+        width: 100px;
+        padding: 4px 6px;
+        background: #f9f9f9;
+        font-weight: 600;
+        border-right: 1px solid #ddd;
+        vertical-align: top;
+    }
+    
+    .due-bill-details,
+    .receive-bill-details {
+        display: table-cell;
+        padding: 4px 6px;
+        vertical-align: top;
+        border-left: none;
+    }
+    
+    .due-amount {
+        color: #dd4b39;
+        font-weight: 600;
+    }
+    
+    .receive-amount {
+        color: #00a65a;
+        font-weight: 600;
+    }
+    
+    .due-bill-block:last-child,
+    .receive-bill-block:last-child {
+        border-bottom: none;
+    }
+    
+    /* Print optimization */
+    @media print {
+        .due-receive {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+    
+        .due-amounts-header,
+        .receive-amounts-header {
+            font-size: 14px;
+            padding: 4px 8px;
+        }
+    
+        .due-bill-title,
+        .receive-bill-title,
+        .due-bill-details,
+        .receive-bill-details {
+            font-size: 13px;
+            padding: 3px 6px;
+        }
+    }
+
+
+    /* Print optimizations */
+    @media print {
+        .box-header:first-child,
+        .search-filter,
+        .btn {
+            display: none !important;
+        }
+        
+        .salesperson-card {
+            margin-bottom: 5px;
+            page-break-inside: avoid;
+        }
+        
+        .salesperson-header {
+            padding: 4px 8px;
+            font-size: 14px;
+        }
+        
+        .salesperson-body {
+            padding: 5px;
+        }
+        
+        .product-item {
+            padding: 2px 4px;
+            font-size: 14px;
+        }
+        
+        .bill-info {
+            font-size: 14px;
+            padding: 2px 4px;
+        }
+        
+        .product-name,
+        .product-calc,
+        .profit {
+            font-size: 14px;
+        }
+
+        .due-amounts-section {
+            margin-top: 20px;
+        }
+        .receive-amounts-section{
+            margin-top: 20px;
+        }
+        
+        .customer-due-card {
+            margin-bottom: 8px;
+        }
+        footer,
+        .main-footer
+        {
+            display: none !important;
+        }
+    }
+    .other-payments-section {
+    background: white;
+    border: 1px solid #ddd;
+    font-size: 12px;
+    line-height: 1.4;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    margin-top: 20px;
+}
+
+.other-payments-header {
+    background: #f39c12;
+    color: white;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: bold;
+    border-bottom: 1px solid #e08e0b;
+}
+
+.other-payment-block {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.other-payment-block:last-child {
+    border-bottom: none;
+}
+</style>
+
+@section('top')
+    <link rel="stylesheet" href="{{ asset('assets/bower_components/bootstrap-daterangepicker/daterangepicker.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/bower_components/bootstrap-datepicker/dist/css/bootstrap-datepicker.min.css') }}">
+@endsection
+
+@section('content')
+    <div class="box box-success">
+        <div class="box-header">
+            <div class="row mt-3">
+                <div class="col-md-12">
+                    <div class="search-filter">
+                        <form id="combined-filter-form">
+                            <div class="row" style="display:flex;align-items:center">
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label for="salesperson">Sales Person</label>
+                                        <select name="salesperson" id="salesperson" 
+                                                class="form-control select customer-select">
+                                            <option value="">All Sales Persons</option>
+                                            @foreach($users as $id => $name)
+                                                <option value="{{ $id }}">{{ $name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label for="from-date">Date Range</label>
+                                        <div class="date_inputs">
+                                            <input type="date" id="from-date" name="from_date" class="form-control" placeholder="From Date">
+                                            <input type="date" id="to-date" name="to_date" class="form-control" placeholder="To Date">
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <button type="button" id="apply-filters" class="btn btn-primary">Apply Filters</button>
+                                    <button type="button" id="reset-filters" class="btn btn-default">Reset Filters</button>
+                                    
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="box-header">
+            <h3 class="box-title">Sale Order Tracking</h3>
+            <button type="button" id="print-report" class="btn btn-success">
+                <i class="fa fa-print"></i> Print Report
+            </button>
+        </div>
+
+        <div class="box-body">
+            <div id="sales-data-container">
+                <div class="loading-spinner">
+                    <i class="fa fa-spinner fa-spin fa-3x"></i>
+                    <p style="margin-top:20px;font-size:16px;">Loading sales data...</p>
+                </div>
+            </div>
+            
+            <div class="due-receive">
+                <!-- Due Amounts Section -->
+                <div id="due-amounts-container" style="display:none;">
+                    <div class="due-amounts-section">
+                        <div class="due-amounts-header">
+                            Due Amounts
+                        </div>
+                        <div id="due-amounts-list">
+                            <!-- Due amounts will be inserted here -->
+                        </div>
+                        <div id="due-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
+                    </div>
+                </div>
+                
+                <div class="rec-other">
+                    <!-- Receive Amounts Section -->
+                    <div class="receive-amounts-section" id="receive-amounts-container" style="display:none;">
+                        <div class="receive-amounts-header">Receive Amounts</div>
+                        <div id="receive-amounts-list"></div>
+                        <div id="receive-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
+                    </div>
+                    
+                    <!-- Other Payments Section -->
+                    <div class="other-payments-section" id="other-payments-container" style="display:none;">
+                        <div class="other-payments-header">
+                            Other Received Payments
+                        </div>
+                        <div id="other-payments-list"></div>
+                        <div id="other-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
+                    </div>
+                    
+                </div>
+                
+            </div>
+
+            
+        </div>
+    </div>
+
+    <!-- Template for Salesperson Card (Hidden) -->
+    <template id="salesperson-template">
+        <div class="salesperson-card">
+            <div class="salesperson-header">
+                <span>Salesperson: <span class="sp-name"></span></span>
+                <span class="sp-date"></span>
+            </div>
+            <div class="salesperson-body">
+                <!-- Bills will be inserted here -->
+            </div>
+            <div class="salesperson-footer">
+                <div>Total Sales: PKR <span class="sp-total-sales"></span></div>
+                <div>Total Profit: PKR <span class="sp-total-profit"></span></div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Template for Product Item (Hidden) -->
+    <template id="product-template">
+        <div class="product-item">
+            <span class="product-name"></span>
+            <span class="product-calc"></span>
+            <span class="profit"></span>
+        </div>
+    </template>
+
+    <!-- Template for Customer Due Card (Hidden) -->
+    <template id="customer-due-template">
+        <div class="customer-due-card">
+            <div class="customer-due-header">
+                <span class="customer-name"></span>
+                <span>Total Due: PKR <span class="customer-total-due"></span></span>
+            </div>
+            <div class="customer-due-body">
+                <!-- Due bills will be inserted here -->
+            </div>
+        </div>
+    </template>
+@endsection
+
+@section('bot')
+    <script src="{{ asset('assets/bower_components/moment/min/moment.min.js') }}"></script>
+    <script src="{{ asset('assets/bower_components/bootstrap-daterangepicker/daterangepicker.js') }}"></script>
+    <script src="{{ asset('assets/bower_components/bootstrap-datepicker/dist/js/bootstrap-datepicker.min.js') }}"></script>
+
+    <script>
+$(function() {
+    // Load initial data
+    loadSalesData();
+
+    // Apply filters
+    $('#apply-filters').on('click', function() {
+        var fromDate = $('#from-date').val();
+        var toDate = $('#to-date').val();
+
+        if ((fromDate && !toDate) || (!fromDate && toDate)) {
+            alert('Please select both From and To dates or leave both empty');
+            return;
+        }
+
+        loadSalesData();
+    });
+
+    // Reset filters
+    $('#reset-filters').on('click', function() {
+        $('#salesperson').val('');
+        $('#from-date').val('');
+        $('#to-date').val('');
+        loadSalesData();
+    });
+
+    // Print button
+    $('#print-report').on('click', function() {
+        window.print();
+    });
+
+    // Load sales data function
+    function loadSalesData() {
+        $('#sales-data-container').html('<div class="loading-spinner"><i class="fa fa-spinner fa-spin fa-3x"></i><p style="margin-top:20px;font-size:16px;">Loading sales data...</p></div>');
+        $('#due-amounts-container').hide();
+
+        var params = {};
+        
+        var salesperson = $('#salesperson').val();
+        var fromDate = $('#from-date').val();
+        var toDate = $('#to-date').val();
+
+        if (salesperson) {
+            params.salesperson = salesperson;
+        }
+
+        if (fromDate && toDate) {
+            params.from_date = fromDate;
+            params.to_date = toDate;
+        }
+
+        $.ajax({
+            url: "{{ route('api.apiTrackSales') }}",
+            type: 'GET',
+            data: params,
+            success: function(response) {
+                displaySalesData(response.data);
+            
+                if (response.due_amounts && response.due_amounts.length > 0) {
+                    displayDueAmounts(response.due_amounts);
+                    $('#due-amounts-container').show();
+                } else {
+                    $('#due-amounts-container').hide();
+                }
+            
+                if (response.receive_amounts && response.receive_amounts.length > 0) {
+                    displayReceiveAmounts(response.receive_amounts);
+                    $('#receive-amounts-container').show();
+                } else {
+                    $('#receive-amounts-container').hide();
+                }
+            
+                if (response.other_payments && response.other_payments.length > 0) {
+                    console.log(response.other_payments);
+                    displayOtherPayments(response.other_payments);
+                } else {
+                    $('#other-payments-container').hide();
+                }
+            },
+
+
+            error: function(xhr, status, error) {
+                console.error('Error:', error);
+                $('#sales-data-container').html('<div class="alert alert-danger">Error loading sales data. Please try again.</div>');
+            }
+        });
+    }
+    function displayOtherPayments(otherPayments) {
+        console.log('Other Payments Data:', otherPayments);
+    
+        var container = $('#other-payments-list');
+        container.empty();
+    
+        if (!otherPayments || otherPayments.length === 0) {
+            $('#other-payments-container').hide();
+            return;
+        }
+    
+        // Check if otherPayments is already an array of salesmen with customers
+        otherPayments.forEach(function(item) {
+            console.log('Processing item:', item);
+            
+            // Check if item has a customers array property
+            if (item.customers && Array.isArray(item.customers)) {
+                item.customers.forEach(function(customer) {
+                    var block = $('<div class="other-payment-block"></div>');
+                    var nameSpan = $('<span></span>').text(customer.customer_name);
+                    block.append(nameSpan);
+                    var amountSpan = $('<span class="receive-amount"></span>').text('PKR ' + formatNumber(customer.total_amount));
+                    block.append(amountSpan);
+                    container.append(block);
+                });
+            } 
+            // If customers is a direct property and we have customer_name at this level
+            else if (item.customer_name && item.total_amount) {
+                var block = $('<div class="other-payment-block"></div>');
+                var nameSpan = $('<span></span>').text(item.customer_name);
+                block.append(nameSpan);
+                var amountSpan = $('<span class="receive-amount"></span>').text('PKR ' + formatNumber(item.total_amount));
+                block.append(amountSpan);
+                container.append(block);
+            }
+            else {
+                console.error('Unexpected data structure:', item);
+            }
+        });
+    
+        $('#other-payments-container').show();
+        
+        let totalOther = 0;
+        otherPayments.forEach(function(item) {
+            if (item.customers && Array.isArray(item.customers)) {
+                item.customers.forEach(function(customer) {
+                    totalOther += parseFloat(customer.total_amount) || 0;
+                });
+            } else if (item.total_amount) {
+                totalOther += parseFloat(item.total_amount) || 0;
+            }
+        });
+        $('#other-total').text('Total Payment: PKR ' + formatNumber(totalOther));
+
+    }
+
+
+
+    // Display sales data using templates
+    function displaySalesData(salesData) {
+        var container = $('#sales-data-container');
+        container.empty();
+
+        if (!salesData || salesData.length === 0) {
+            container.html('<div class="no-data"><i class="fa fa-info-circle fa-3x"></i><p style="margin-top:15px;">No sales data found for the selected criteria.</p></div>');
+            return;
+        }
+
+        salesData.forEach(function(sp) {
+            var spCard = createSalespersonCard(sp);
+            container.append(spCard);
+        });
+    }
+
+    function createSalespersonCard(sp) {
+        var template = $('#salesperson-template').html();
+        var $card = $(template);
+        
+        var fromDate = $('#from-date').val();
+        var toDate = $('#to-date').val();
+        
+        function formatDate(dateStr) {
+            if (!dateStr) return '';
+            var d = new Date(dateStr);
+            var day = String(d.getDate()).padStart(2, '0');
+            var month = String(d.getMonth() + 1).padStart(2, '0');
+            var year = String(d.getFullYear()).slice(-2);
+            return day + '/' + month + '/' + year;
+        }
+        
+        if (fromDate && toDate) {
+            if (toDate === fromDate) {
+                $card.find('.sp-date').text(formatDate(fromDate));
+            } else {
+                $card.find('.sp-date').text(formatDate(fromDate) + ' to ' + formatDate(toDate));
+            }
+        } else if (fromDate) {
+            $card.find('.sp-date').text(formatDate(fromDate));
+        } else {
+            $card.find('.sp-date').text('');
+        }
+
+        $card.find('.sp-name').text(sp.user_name);
+        $card.find('.sp-total-sales').text(formatNumber(sp.total_sales));
+        $card.find('.sp-total-profit').text(formatNumber(sp.total_profit));
+        
+        var profitClass = sp.total_profit >= 0 ? 'profit-positive' : 'profit-negative';
+        $card.find('.sp-total-profit').addClass(profitClass);
+    
+        var body = $card.find('.salesperson-body');
+    
+        sp.bills.forEach(function(bill) {
+            var billWrapper = $('<div class="bill-flex-row"></div>');
+    
+            var billInfo = $('<div class="bill-info"></div>').text(bill.bill_number);
+            var productsContainer = $('<div class="bill-products"></div>');
+    
+            bill.items.forEach(function(item) {
+                var productItem = createProductItem(item);
+                productsContainer.append(productItem);
+            });
+    
+            billWrapper.append(billInfo);
+            billWrapper.append(productsContainer);
+            body.append(billWrapper);
+        });
+    
+        return $card;
+    }
+
+    function createProductItem(item) {
+        var template = $('#product-template').html();
+        var $product = $(template);
+
+        $product.find('.product-name').text('- ' + item.product_name);
+        
+        var calc = item.qty + ' x PKR ' + formatNumber(item.price) +
+                   ' (Cost: PKR ' + formatNumber(item.cost_price) + ')' +
+                   ' = PKR ' + formatNumber(item.total);
+        $product.find('.product-calc').text(calc);
+
+        var profitText = 'Profit: ' + formatNumber(item.profit);
+        var profitClass = item.profit >= 0 ? 'profit-positive' : 'profit-negative';
+        $product.find('.profit').text(profitText).addClass(profitClass);
+
+        return $product;
+    }
+
+    // Display due amounts section
+    function displayDueAmounts(dueAmounts) {
+        var container = $('#due-amounts-list');
+        container.empty();
+    
+        if (!dueAmounts || dueAmounts.length === 0) {
+            $('#due-amounts-container').hide();
+            return;
+        }
+    
+        dueAmounts.forEach(function(customer) {
+            customer.bills.forEach(function(bill) {
+                var block = $('<div class="due-bill-block"></div>');
+    
+                // Bill Title
+                block.append('<div class="due-bill-title">Bill #' + bill.bill_number + ':</div>');
+    
+                // Customer Info and Calculation
+                var line = $('<div class="due-bill-details"></div>').html(
+                    customer.customer_name + ': ' +
+                    'PKR ' + formatNumber(bill.bill_amount) + ' - ' +
+                    'PKR ' + formatNumber(bill.amount_paid) +
+                    ' = <span class="due-amount">PKR ' + formatNumber(bill.due_amount) + '</span>'
+                );
+    
+                block.append(line);
+                block.append('<hr>');
+                container.append(block);
+            });
+        });
+    
+        $('#due-amounts-container').show();
+        
+        let totalDue = 0;
+        dueAmounts.forEach(function(customer) {
+            customer.bills.forEach(function(bill) {
+                totalDue += parseFloat(bill.due_amount) || 0;
+            });
+        });
+        $('#due-total').text('Total Due: PKR ' + formatNumber(totalDue));
+
+    }
+    
+    
+    //receive amount block starts
+    function displayReceiveAmounts(receiveAmounts) {
+        var container = $('#receive-amounts-list');
+        container.empty();
+    
+        if (!receiveAmounts || receiveAmounts.length === 0) {
+            $('#receive-amounts-container').hide();
+            return;
+        }
+    
+        receiveAmounts.forEach(function(customer) {
+            customer.bills.forEach(function(bill) {
+                var block = $('<div class="receive-bill-block"></div>');
+                block.append('<div class="receive-bill-title">Bill #' + bill.bill_number + ':</div>');
+        
+                var line = $('<div class="receive-bill-details"></div>').html(
+                    customer.customer_name + ': ' +
+                    'PKR ' + formatNumber(bill.bill_amount) + ' - ' +
+                    'PKR ' + formatNumber(bill.amount_paid) +
+                    ' = <span class="receive-amount">PKR ' + formatNumber(bill.receive_balance) + '</span>'
+                );
+        
+                block.append(line);
+                container.append(block);
+            });
+        });
+        
+        let totalReceive = 0;
+        receiveAmounts.forEach(function(customer) {
+            customer.bills.forEach(function(bill) {
+                totalReceive += parseFloat(bill.receive_balance) || 0;
+            });
+        });
+        $('#receive-total').text('Total Receive: PKR ' + formatNumber(totalReceive));
+
+
+    }
+
+    //receive amount block ends
+
+    function createCustomerDueCard(customer) {
+        var template = $('#customer-due-template').html();
+        var $card = $(template);
+
+        $card.find('.customer-name').text(customer.customer_name);
+        $card.find('.customer-total-due').text(formatNumber(customer.total_due));
+
+        var body = $card.find('.customer-due-body');
+
+        customer.bills.forEach(function(bill) {
+            var billRow = $('<div class="due-bill-row"></div>');
+            
+            var billInfo = $('<div></div>');
+            billInfo.append($('<span class="due-bill-number"></span>').text('Bill #' + bill.bill_number + ': '));
+            billInfo.append($('<span></span>').text('PKR ' + parseFloat(bill.bill_amount).toFixed(2) + ' - PKR ' + parseFloat(bill.amount_paid).toFixed(2)));
+            
+            var dueAmount = $('<span class="due-amount"></span>').text('PKR ' + parseFloat(bill.due_amount).toFixed(2));
+            
+            billRow.append(billInfo);
+            billRow.append(dueAmount);
+            body.append(billRow);
+        });
+
+        return $card;
+    }
+    
+    function formatNumber(num) {
+        if (isNaN(num) || num === null) return '0.00';
+        return parseFloat(num).toLocaleString('en-PK', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+});
+</script>
+
+@endsection
