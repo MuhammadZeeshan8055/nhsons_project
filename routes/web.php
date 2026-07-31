@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\PendingOrderController;
 use App\Http\Controllers\ProductMasukController;
 use App\Http\Controllers\ProductKeluarController;
 
@@ -99,5 +100,30 @@ Route::group(['middleware' => 'auth'], function () {
     
     // New PDF export route
     Route::get('ledger/export/pdf', 'LedgerController@exportPDF')->name('ledger.exportPDF');
+
+    // Pending sale orders (staff → admin approval)
+    Route::get('pending-orders', 'PendingOrderController@index')->name('pending-orders.index');
+    Route::get('my-sale-orders', 'PendingOrderController@staffIndex')->name('pending-orders.staff');
+    Route::get('api/pending-orders', 'PendingOrderController@apiPending')->name('api.pendingOrders');
+    Route::get('api/my-pending-orders', 'PendingOrderController@apiMyPending')->name('api.myPendingOrders');
+    Route::get('api/pending-orders/count', 'PendingOrderController@count')->name('api.pendingOrders.count');
+    Route::get('pending-orders/{id}', 'PendingOrderController@show')->name('pending-orders.show');
+    Route::post('pending-orders', 'PendingOrderController@store')->name('pending-orders.store');
+    Route::put('pending-orders/{id}', 'PendingOrderController@update')->name('pending-orders.update');
+    Route::post('pending-orders/{id}/approve', 'PendingOrderController@approve')->name('pending-orders.approve');
+    Route::post('pending-orders/{id}/reject', 'PendingOrderController@reject')->name('pending-orders.reject');
+    Route::delete('pending-orders/{id}', 'PendingOrderController@destroy')->name('pending-orders.destroy');
+
+    // Admin: payment received by account
+    Route::get('payment-received', 'PaymentReceivedController@index')->name('payment-received.index');
+
+    // Admin: manage payment options (EasyPaisa / JazzCash / Bank)
+    Route::get('payments', 'PaymentController@index')->name('payments.index');
+    Route::get('api/payments', 'PaymentController@apiPayments')->name('api.payments');
+    Route::post('payments', 'PaymentController@store')->name('payments.store');
+    Route::get('payments/{id}/edit', 'PaymentController@edit')->name('payments.edit');
+    Route::put('payments/{id}', 'PaymentController@update')->name('payments.update');
+    Route::patch('payments/{id}', 'PaymentController@update');
+    Route::delete('payments/{id}', 'PaymentController@destroy')->name('payments.destroy');
 
 });

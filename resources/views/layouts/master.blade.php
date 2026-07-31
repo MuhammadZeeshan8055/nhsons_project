@@ -179,6 +179,25 @@
     <!-- AdminLTE App -->
     <script src="{{ asset('assets/dist/js/adminlte.min.js') }}"></script>
 
+    @if(auth()->check() && auth()->user()->role === 'admin')
+    <script>
+        function refreshPendingCount() {
+            $.get("{{ route('api.pendingOrders.count') }}", function (data) {
+                var $badge = $('#pending-orders-badge');
+                if (data.count > 0) {
+                    $badge.text(data.count).show();
+                } else {
+                    $badge.hide();
+                }
+            });
+        }
+        $(function () {
+            refreshPendingCount();
+            setInterval(refreshPendingCount, 60000);
+        });
+    </script>
+    @endif
+
     @yield('bot')
 </body>
 
