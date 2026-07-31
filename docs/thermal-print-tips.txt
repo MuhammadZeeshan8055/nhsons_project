@@ -1,0 +1,26 @@
+NH & Sons — Thermal Receipt Print Tips
+======================================
+
+Where to edit receipt layout:
+- Screen / print view: resources/views/pending_orders/receipt.blade.php
+- PDF download view:   resources/views/pending_orders/receipt_pdf.blade.php
+- Logic / WhatsApp:    app/Helpers/ReceiptHelper.php
+- Route print:         pending-orders/{id}/receipt
+- Route download:      pending-orders/{id}/receipt/download
+
+Print dialog settings:
+1. Margins → None
+2. Scale → 100% (not Fit to page)
+3. Thermal printer paper → 80mm (or custom 80 x 200 mm)
+4. On a normal A4 printer it prints as a narrow receipt strip
+
+Windows thermal printer (one-time):
+1. Install printer driver
+2. Settings → Printers → Printer properties → Preferences
+3. Set paper to 80mm (or 58mm if that is your roll)
+4. Turn off fit-to-page / auto scaling if available
+
+Mobile tip:
+- Print may open Save as PDF / system print sheet
+- Download PDF works well on phone and can be shared later
+- Share / WhatsApp is often easiest for customers

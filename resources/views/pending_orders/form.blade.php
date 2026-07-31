@@ -699,6 +699,19 @@
     </div>
 </div>
 
+<style>
+    #view-pending-footer .view-order-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+        width: 100%;
+    }
+    #view-pending-footer .view-order-actions .btn {
+        min-width: 100px;
+    }
+</style>
+
 <script>
     window.PAYMENT_OPTIONS = @json($paymentOptions ?? ['methods' => [], 'accounts' => []]);
 
@@ -734,6 +747,48 @@
             var amount = parseFloat(s.amount) || 0;
             return label + ' (PKR ' + amount.toFixed(2) + ')';
         }).join(' + ');
+    }
+
+    // Print / Share / Download buttons for View Order modal
+    function buildViewOrderFooter(data) {
+        window._lastOrderView = data;
+        return '' +
+            '<div class="view-order-actions">' +
+                '<button type="button" class="btn btn-primary" onclick="printOrderReceipt()">' +
+                    '<i class="fa fa-print"></i> Print' +
+                '</button>' +
+                '<button type="button" class="btn btn-warning" onclick="downloadOrderReceipt()">' +
+                    '<i class="fa fa-download"></i> Download' +
+                '</button>' +
+                '<button type="button" class="btn btn-success" onclick="shareOrderReceipt()">' +
+                    '<i class="fa fa-share-alt"></i> Share' +
+                '</button>' +
+                '<button type="button" class="btn btn-default" data-dismiss="modal">Close</button>' +
+            '</div>';
+    }
+
+    function printOrderReceipt() {
+        var data = window._lastOrderView;
+        if (!data) return;
+        var url = data.receipt_url || ("{{ url('pending-orders') }}/" + data.id + '/receipt');
+        window.open(url, '_blank');
+    }
+
+    function downloadOrderReceipt() {
+        var data = window._lastOrderView;
+        if (!data) return;
+        var url = data.download_url || ("{{ url('pending-orders') }}/" + data.id + '/receipt/download');
+        window.location.href = url;
+    }
+
+    function shareOrderReceipt() {
+        var data = window._lastOrderView;
+        if (!data) return;
+        if (data.whatsapp_url) {
+            window.open(data.whatsapp_url, '_blank');
+            return;
+        }
+        window.open((data.receipt_url || ("{{ url('pending-orders') }}/" + data.id + '/receipt')), '_blank');
     }
 
     function methodNeedsAccount(methodId) {

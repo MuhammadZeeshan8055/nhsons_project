@@ -345,7 +345,7 @@
                         </div>
                     </div>`;
                 $('#view-pending-body').html(html);
-                $('#view-pending-footer').html('<button type="button" class="btn btn-default btn-block" data-dismiss="modal" style="height:44px;">Close</button>');
+                $('#view-pending-footer').html(buildViewOrderFooter(data));
                 $('#view-pending-form').modal('show');
             });
         }
@@ -388,7 +388,7 @@
                     updateProductRowSummary($(this));
                 });
 
-                $.get("/ledgers-by-customer/" + data.customer_id, function (resp) {
+                $.get("{{ url('ledgers-by-customer') }}/" + data.customer_id, function (resp) {
                     $('#total_due').val(resp.total_due);
                     updateTotalRemaining();
                 });
@@ -588,7 +588,7 @@
             $('#customer_id').change(function () {
                 var customerId = $(this).val();
                 if (!customerId) return;
-                $.get('/ledgers-by-customer/' + customerId, function (response) {
+                $.get("{{ url('ledgers-by-customer') }}/" + customerId, function (response) {
                     $('#total_due').val(response.total_due);
                     updateTotalRemaining();
                 });
@@ -644,7 +644,7 @@
                     return;
                 }
 
-                $.get('/products-by-category/' + categoryId, function (data) {
+                $.get("{{ url('products-by-category') }}/" + categoryId, function (data) {
                     $.each(data, function (id, name) {
                         productSelect.append('<option value="' + id + '">' + name + '</option>');
                     });
@@ -665,7 +665,7 @@
                     costPriceInput.val('0');
                     return;
                 }
-                $.get('/product-cost-price/' + productId, function (data) {
+                $.get("{{ url('product-cost-price') }}/" + productId, function (data) {
                     costPriceInput.val(data.cost_price != null ? data.cost_price : 0);
                 }).fail(function () {
                     costPriceInput.val('0');

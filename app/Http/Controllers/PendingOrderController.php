@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Category;
 use App\Customer;
+use App\Helpers\ReceiptHelper;
 use App\Ledger;
 use App\Payment;
 use App\PendingOrder;
@@ -248,6 +249,8 @@ class PendingOrderController extends Controller
             'bill_number' => $order->bill_number,
             'customer_id' => $order->customer_id,
             'customer_name' => optional($order->customer)->nama,
+            'customer_phone' => optional($order->customer)->telepon,
+            'customer_address' => optional($order->customer)->alamat,
             'user_id' => $order->user_id,
             'salesperson_name' => optional($order->user)->name,
             'tanggal' => $order->tanggal,
@@ -260,7 +263,67 @@ class PendingOrderController extends Controller
             'status' => $order->status,
             'rejection_reason' => $order->rejection_reason,
             'items' => $items,
+            // used by Print / Share buttons
+            'whatsapp_url' => ReceiptHelper::whatsappUrl($order),
+            'receipt_url' => url('pending-orders/' . $order->id . '/receipt'),
+            'download_url' => url('pending-orders/' . $order->id . '/receipt/download'),
         ]);
+    }
+
+    /**
+     * Thermal receipt page (print / share).
+     * Layout: resources/views/pending_orders/receipt.blade.php
+     * Helpers: app/Helpers/ReceiptHelper.php
+     * Tips: docs/thermal-print-tips.txt
+     */
+    public function receipt($id)
+    {
+        $order = ReceiptHelper::getOrder($id);
+
+        if (!$this->canAccessOrder($order)) {
+            abort(401, 'Unauthorized');
+        }
+
+        $paymentText = ReceiptHelper::paymentText($order);
+        $balance = ReceiptHelper::balance($order);
+        $whatsappUrl = ReceiptHelper::whatsappUrl($order);
+        $downloadUrl = url('pending-orders/' . $order->id . '/receipt/download');
+
+        return view('pending_orders.receipt', compact(
+            'order',
+            'paymentText',
+            'balance',
+            'whatsappUrl',
+            'downloadUrl'
+        ));
+    }
+
+    /**
+     * Download receipt as PDF.
+     */
+    public function downloadReceipt($id)
+    {
+        $order = ReceiptHelper::getOrder($id);
+
+        if (!$this->canAccessOrder($order)) {
+            abort(401, 'Unauthorized');
+        }
+
+        $paymentText = ReceiptHelper::paymentText($order);
+        $balance = ReceiptHelper::balance($order);
+
+        $pdf = \PDF::loadView('pending_orders.receipt_pdf', compact(
+            'order',
+            'paymentText',
+            'balance'
+        ));
+
+        // Narrow page like thermal paper
+        $pdf->setPaper([0, 0, 226.77, 841.89], 'portrait'); // ~80mm wide
+
+        $fileName = 'receipt-' . $order->bill_number . '.pdf';
+
+        return $pdf->download($fileName);
     }
 
     /**

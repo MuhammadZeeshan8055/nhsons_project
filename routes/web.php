@@ -107,6 +107,8 @@ Route::group(['middleware' => 'auth'], function () {
     Route::get('api/pending-orders', 'PendingOrderController@apiPending')->name('api.pendingOrders');
     Route::get('api/my-pending-orders', 'PendingOrderController@apiMyPending')->name('api.myPendingOrders');
     Route::get('api/pending-orders/count', 'PendingOrderController@count')->name('api.pendingOrders.count');
+    Route::get('pending-orders/{id}/receipt/download', 'PendingOrderController@downloadReceipt')->name('pending-orders.receipt.download');
+    Route::get('pending-orders/{id}/receipt', 'PendingOrderController@receipt')->name('pending-orders.receipt');
     Route::get('pending-orders/{id}', 'PendingOrderController@show')->name('pending-orders.show');
     Route::post('pending-orders', 'PendingOrderController@store')->name('pending-orders.store');
     Route::put('pending-orders/{id}', 'PendingOrderController@update')->name('pending-orders.update');
