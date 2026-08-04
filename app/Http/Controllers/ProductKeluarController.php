@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Category;
 use App\Customer;
+use App\Helpers\BillNumberHelper;
 use App\Ledger;
 use App\User;
 use App\Exports\ExportProdukKeluar;
@@ -1024,11 +1025,12 @@ class ProductKeluarController extends Controller
                 return $product->user->name;
             })
             ->addColumn('action', function($product) {
-                $viewBtn = '<a onclick="viewBill('. $product->bill_number .')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View Bill</a>';
+                $bill = addslashes($product->bill_number);
+                $viewBtn = '<a onclick="viewBill(\''. $bill .'\')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View Bill</a>';
             
                 if (auth()->check() && auth()->user()->role === 'admin') {
-                    $editBtn = '<a onclick="editForm('. $product->bill_number .')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a>';
-                    $deleteBtn = '<a onclick="deleteData('. $product->bill_number .')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
+                    $editBtn = '<a onclick="editForm(\''. $bill .'\')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a>';
+                    $deleteBtn = '<a onclick="deleteData(\''. $bill .'\')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
                     return $viewBtn . ' ' . $editBtn . ' ' . $deleteBtn;
                 }
             
@@ -1063,9 +1065,10 @@ class ProductKeluarController extends Controller
             ->addColumn('products_name', fn($product) => optional($product->product)->nama)
             ->addColumn('customer_name', fn($product) => optional($product->customer)->nama)
             ->addColumn('action', function ($product) {
-                return '<a onclick="viewBill('. $product->bill_number .')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View Bill</a> ' .
-                       '<a onclick="editForm('. $product->id .')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ' .
-                       '<a onclick="deleteData('. $product->id .')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
+                $bill = addslashes($product->bill_number);
+                return '<a onclick="viewBill(\''. $bill .'\')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View Bill</a> ' .
+                       '<a onclick="editForm(\''. $bill .'\')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ' .
+                       '<a onclick="deleteData(\''. $bill .'\')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
             })
             ->rawColumns(['products_name','customer_name','action'])
             ->make(true);
@@ -1098,6 +1101,21 @@ class ProductKeluarController extends Controller
     //     ]);
     // }
     
+    /**
+     * Next bill number: Muhammad Ali → MA101, MA102, ...
+     */
+    public function nextBillNumber(Request $request)
+    {
+        $userId = $request->query('user_id', auth()->id());
+        $billNumber = BillNumberHelper::nextForUser($userId);
+
+        if (!$billNumber) {
+            return response()->json(['message' => 'User not found.'], 404);
+        }
+
+        return response()->json(['bill_number' => $billNumber]);
+    }
+
     public function getBillData($bill_number)
     {
         $billItems = Product_Keluar::where('bill_number', $bill_number)
@@ -1270,10 +1288,18 @@ class ProductKeluarController extends Controller
 
     public function getProductsByCategory($categoryId)
     {
+        // Return a list (not id=>name object) so JS keeps SQL A-Z order.
+        // JSON objects with numeric keys are re-sorted by id in browsers.
+        // Priority: Clip → Wedge → everything else, then A-Z within each group.
         $products = Product::where('category_id', $categoryId)
+            ->orderByRaw("CASE
+                WHEN nama LIKE '%Clip%' THEN 1
+                WHEN nama LIKE '%Wedge%' THEN 2
+                ELSE 3
+            END")
             ->orderBy('nama', 'ASC')
-            ->pluck('nama', 'id');
-    
+            ->get(['id', 'nama']);
+
         return response()->json($products);
     }
 

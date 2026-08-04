@@ -272,9 +272,15 @@
                 $.ajax({
                     url: `/products-by-category/${categoryId}`,
                     type: 'GET',
+                    dataType: 'json',
                     success: function (data) {
-                        $.each(data, function (id, nama) {
-                            productSelect.append(`<option value="${id}">${nama}</option>`);
+                        $.each(data, function (id, name) {
+                            if (name && typeof name === 'object') {
+                                id = name.id != null ? name.id : id;
+                                name = name.nama != null ? name.nama : (name.name || '');
+                            }
+                            if (id == null || name === '' || name == null) return;
+                            productSelect.append($('<option></option>').val(id).text(name));
                         });
                     },
                     error: function () {
@@ -376,9 +382,15 @@
                 $.ajax({
                     url: `/products-by-category/${categoryId}`,
                     type: 'GET',
+                    dataType: 'json',
                     success: function (data) {
                         $.each(data, function (id, name) {
-                            productSelect.append(`<option value="${id}">${name}</option>`);
+                            if (name && typeof name === 'object') {
+                                id = name.id != null ? name.id : id;
+                                name = name.nama != null ? name.nama : (name.name || '');
+                            }
+                            if (id == null || name === '' || name == null) return;
+                            productSelect.append($('<option></option>').val(id).text(name));
                         });
                     },
                     error: function () {

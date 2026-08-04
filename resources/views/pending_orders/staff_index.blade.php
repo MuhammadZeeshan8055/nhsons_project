@@ -265,6 +265,14 @@
             $.fn.modal.Constructor.prototype.enforceFocus = function () {};
         }
 
+        function fillNextBillNumber(userId) {
+            $.get("{{ url('api/next-bill-number') }}", { user_id: userId || '{{ auth()->id() }}' }, function (res) {
+                if (res && res.bill_number) {
+                    $('#bill_number').val(res.bill_number);
+                }
+            });
+        }
+
         function addForm() {
             save_method = 'add';
             $('input[name=_method]').val('POST');
@@ -280,6 +288,9 @@
             $('#total_due').val('');
             $('#total_remaining').val('');
             resetPaymentSelection();
+            fillNextBillNumber('{{ auth()->id() }}');
+            var today = '{{ date('Y-m-d') }}';
+            $('#tanggal').val(today).datepicker('update');
             $('#modal-form').modal('show');
             $('.modal-title').text('Add New Sale Order');
         }
@@ -354,6 +365,7 @@
             save_method = 'edit';
             $('input[name=_method]').val('PUT');
             $.get("{{ url('pending-orders') }}/" + id, function (data) {
+                // Staff: pending only. Approved payment edit is admin-only for now.
                 if (data.status !== 'pending') {
                     swal('Oops...', 'Only pending orders can be edited.', 'warning');
                     return;
@@ -507,10 +519,12 @@
             if (row.status === 'pending' || (row.status_label && row.status_label.indexOf('Pending') !== -1)) {
                 // status from API is HTML label; check raw via presence of edit buttons in action HTML
             }
-            // Prefer parsing action buttons if pending
             var canEdit = row.action && row.action.indexOf('editPending') !== -1;
+            var canCancel = row.action && row.action.indexOf('cancelPending') !== -1;
             if (canEdit) {
                 actions += '<button type="button" class="btn btn-warning" onclick="editPending(' + row.id + ')"><i class="fa fa-edit"></i> Edit</button>';
+            }
+            if (canCancel) {
                 actions += '<button type="button" class="btn btn-danger" onclick="cancelPending(' + row.id + ')"><i class="fa fa-trash"></i> Cancel</button>';
             }
             return '<div class="order-card">' +
@@ -645,8 +659,19 @@
                 }
 
                 $.get("{{ url('products-by-category') }}/" + categoryId, function (data) {
-                    $.each(data, function (id, name) {
-                        productSelect.append('<option value="' + id + '">' + name + '</option>');
+                    $.each(data, function (key, value) {
+                        var id, name;
+                        if (value != null && typeof value === 'object') {
+                            id = value.id;
+                            name = value.nama != null ? value.nama : value.name;
+                        } else {
+                            id = key;
+                            name = value;
+                        }
+                        if (id == null || name == null || name === '' || typeof name === 'object') {
+                            return;
+                        }
+                        productSelect.append($('<option></option>').val(String(id)).text(String(name)));
                     });
                     // Keep previous product only if it still exists in this category
                     var keep = previousProduct && productSelect.find('option[value="' + previousProduct + '"]').length

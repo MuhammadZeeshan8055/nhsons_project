@@ -79,7 +79,7 @@
         z-index: 1;
     }
     #modal-form .select2-container .select2-selection--single {
-        height: 40px;
+        /* height: 40px; */
         border: 1px solid #d2d6de;
         border-radius: 4px;
         padding: 5px 10px;

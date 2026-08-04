@@ -165,7 +165,12 @@
                     success: function (data) {
                         productSelect.html('<option value="">-- Choose Product --</option>');
                         $.each(data, function (id, name) {
-                            productSelect.append(`<option value="${id}">${name}</option>`);
+                            if (name && typeof name === 'object') {
+                                id = name.id != null ? name.id : id;
+                                name = name.nama != null ? name.nama : (name.name || '');
+                            }
+                            if (id == null || name === '' || name == null) return;
+                            productSelect.append($('<option></option>').val(id).text(name));
                         });
                     },
                     error: function (xhr, status, error) {
@@ -229,3 +234,18 @@
         
     });
 </script>
+
+<div class="modal fade" id="view-group-form" tabindex="1" role="dialog" data-backdrop="static">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h3 class="modal-title">View Purchase</h3>
+            </div>
+            <div class="modal-body" id="view-group-body"></div>
+            <div class="modal-footer" id="view-group-footer"></div>
+        </div>
+    </div>
+</div>

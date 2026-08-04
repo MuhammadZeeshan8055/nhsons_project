@@ -8,6 +8,11 @@
 <link rel="stylesheet" href="{{ asset('assets/bower_components/bootstrap-daterangepicker/daterangepicker.css') }}">
 <!-- bootstrap datepicker -->
 <link rel="stylesheet" href="{{ asset('assets/bower_components/bootstrap-datepicker/dist/css/bootstrap-datepicker.min.css') }}">
+<style>
+    span#view-group-grand-total {
+        margin-right: 15%;
+    }
+</style>
 @endsection
 
 @section('content')
@@ -31,17 +36,14 @@
             <thead>
                 <tr>
                     <th>ID</th>
-                    <th>Products</th>
                     <th>Supplier</th>
-                    <th>Qty.</th>
                     @if (auth()->user()->role === 'admin')
-                    <th>Price of one Packet</th>
-                    <th>Total Price</th>
+                    <th>Total</th>
+                    @else
+                    <th>Items</th>
                     @endif
                     <th>In Date</th>
-                    @if (auth()->user()->role === 'admin')
                     <th>Actions</th>
-                    @endif
                 </tr>
             </thead>
             <tbody></tbody>
@@ -78,53 +80,54 @@
         processing: true,
         serverSide: true,
         ajax: "{{ route('api.productsIn') }}",
-        order: [[6, 'desc']],  // Order by the 'tanggal' column (index 6) in descending order
+        order: [[3, 'desc']],
         columns: [
             {
                 data: null,
                 name: 'id',
+                orderable: false,
+                searchable: false,
                 render: function(data, type, row, meta) {
-                    return meta.row + 1;
+                    return meta.row + meta.settings._iDisplayStart + 1;
                 }
-            },
-            {
-                data: 'products_name',
-                name: 'products_name'
             },
             {
                 data: 'supplier_name',
                 name: 'supplier_name'
             },
-            {
-                data: 'qty',
-                name: 'qty'
-            },
             @if (auth()->user()->role === 'admin')
             {
-                data: 'price',
-                name: 'price'
-            },
-            {
-                data: 'total_price',
-                name: 'total_price',
-                render: function(data, type, row) {
-                    var totalPrice = row.qty * row.price;
-                    return totalPrice.toFixed(2);
+                data: 'total',
+                name: 'total',
+                render: function(data) {
+                    return parseFloat(data || 0).toFixed(2);
                 }
+            },
+            @else
+            {
+                data: 'item_count',
+                name: 'item_count'
             },
             @endif
             {
                 data: 'tanggal',
                 name: 'tanggal'
             },
-            @if (auth()->user()->role === 'admin')
             {
-                data: 'action',
+                data: null,
                 name: 'action',
                 orderable: false,
-                searchable: false
+                searchable: false,
+                render: function(data, type, row) {
+                    var supplierId = row.supplier_id;
+                    var tanggal = row.tanggal;
+                    var html = '<a href="javascript:void(0)" onclick="viewGroup(' + supplierId + ', \'' + tanggal + '\')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a>';
+                    @if (auth()->user()->role === 'admin')
+                    html += ' <a href="javascript:void(0)" onclick="deleteGroup(' + supplierId + ', \'' + tanggal + '\')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
+                    @endif
+                    return html;
+                }
             }
-            @endif
         ]
     });
 
@@ -141,34 +144,91 @@
         $('.modal-title').text('Add New Purchase');
     }
 
-    function editForm(id) {
-        save_method = 'edit';
-        $('input[name=_method]').val('PATCH');
-        $('#modal-form form')[0].reset();
+    function viewGroup(supplierId, tanggal) {
+        $('#view-group-form').modal('show');
+        $('#view-group-form .modal-title').text('View Purchase');
+        $('#view-group-body').html('<p class="text-center">Loading...</p>');
+        $('#view-group-footer').html('');
+
         $.ajax({
-            url: "{{ url('productsIn') }}" + '/' + id + "/edit",
-            type: "GET",
-            dataType: "JSON",
+            url: "{{ url('/productsIn-group') }}/" + supplierId + "/" + encodeURIComponent(tanggal),
+            type: 'GET',
+            dataType: 'json',
             success: function(data) {
-                $('#modal-form').modal('show');
-                $('.modal-title').text('Edit Products In');
-                $('#id').val(data.id);
-                $('#product_id').val(data.product_id);
-                $('#supplier_id').val(data.supplier_id);
-                $('#qty').val(data.qty);
-                $('#tanggal').val(data.tanggal);
+                var isAdmin = {{ auth()->user()->role === 'admin' ? 'true' : 'false' }};
+                var html = `
+                    <div class="row">
+                        <div class="col-md-4">
+                            <label class="control-label">Date</label>
+                            <input type="text" class="form-control" value="${data.tanggal}" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="control-label">Supplier</label>
+                            <input type="text" class="form-control" value="${data.supplier_name || ''}" readonly>
+                        </div>
+                    </div>
+                    <br>
+                    <div class="row">
+                        <div class="col-md-2"><label class="control-label">Category</label></div>
+                        <div class="col-md-3"><label class="control-label">Product</label></div>
+                        <div class="col-md-2"><label class="control-label">Qty</label></div>
+                        ${isAdmin ? '<div class="col-md-2"><label class="control-label">Price</label></div><div class="col-md-2"><label class="control-label">Total</label></div>' : ''}
+                    </div>
+                    <hr>
+                    <div id="view-group-products">`;
+
+                if (data.items && data.items.length > 0) {
+                    for (var i = 0; i < data.items.length; i++) {
+                        var item = data.items[i];
+                        html += `
+                            <div class="row" style="margin-bottom: 8px;">
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control" value="${item.category_name || ''}" readonly>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="text" class="form-control" value="${item.product_name || ''}" readonly>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control" value="${item.qty}" readonly>
+                                </div>`;
+                        if (isAdmin) {
+                            html += `
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control" value="${parseFloat(item.price || 0).toFixed(2)}" readonly>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control" value="${parseFloat(item.total_price || 0).toFixed(2)}" readonly>
+                                </div>`;
+                        }
+                        html += `</div>`;
+                    }
+                } else {
+                    html += `<div class="row"><div class="col-md-12">No products found.</div></div>`;
+                }
+
+                html += `</div>`;
+                $('#view-group-body').html(html);
+
+                if (isAdmin) {
+                    var grandTotal = parseFloat(data.grand_total || 0).toFixed(2);
+                    $('#view-group-footer').html(`
+                        <div class="text-right" style="width:100%;">
+                            <strong>Grand Total: PKR <span id="view-group-grand-total">${grandTotal}</span></strong>
+                        </div>
+                    `);
+                }
             },
             error: function() {
-                alert("No data found");
+                $('#view-group-body').html('<p class="text-danger text-center">Could not load purchase data.</p>');
             }
         });
     }
 
-    function deleteData(id) {
+    function deleteGroup(supplierId, tanggal) {
         var csrf_token = $('meta[name="csrf-token"]').attr('content');
         swal({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: "This will delete all products in this purchase group!",
             type: 'warning',
             showCancelButton: true,
             cancelButtonColor: '#d33',
@@ -176,11 +236,12 @@
             confirmButtonText: 'Yes, delete it!'
         }).then(function() {
             $.ajax({
-                url: "{{ url('productsIn') }}" + '/' + id,
+                url: "{{ route('productsIn.destroyGroup') }}",
                 type: "POST",
                 data: {
-                    '_method': 'DELETE',
-                    '_token': csrf_token
+                    '_token': csrf_token,
+                    'supplier_id': supplierId,
+                    'tanggal': tanggal
                 },
                 success: function(data) {
                     table.ajax.reload();
@@ -189,15 +250,15 @@
                         text: data.message,
                         type: 'success',
                         timer: '1500'
-                    })
+                    });
                 },
                 error: function() {
                     swal({
                         title: 'Oops...',
-                        text: data.message,
+                        text: 'Something went wrong!',
                         type: 'error',
                         timer: '1500'
-                    })
+                    });
                 }
             });
         });

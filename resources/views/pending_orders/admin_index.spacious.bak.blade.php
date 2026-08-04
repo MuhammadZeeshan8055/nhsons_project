@@ -11,7 +11,7 @@
     <div class="box box-warning">
         <div class="box-header">
             <h3 class="box-title">Salesperson Orders</h3>
-            <p class="help-block">Orders submitted by salesperson — approve to post into Sale Orders (product_keluar), or reject.</p>
+            <p class="help-block">Orders submitted by salesperson — approve to post into Sale Orders, or reject.</p>
         </div>
         <div class="box-body">
             <div class="row" style="margin-bottom:15px;">

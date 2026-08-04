@@ -505,6 +505,24 @@
         //     $('.modal-title').text('Add New Sale Order');
         // }
         
+        function fillNextBillNumber(userId) {
+            if (!userId) {
+                $('#bill_number').val('');
+                return;
+            }
+            $.get("{{ url('api/next-bill-number') }}", { user_id: userId }, function (res) {
+                if (res && res.bill_number) {
+                    $('#bill_number').val(res.bill_number);
+                }
+            });
+        }
+
+        $(document).on('change', '#modal-form #user_id', function () {
+            if (save_method === 'add') {
+                fillNextBillNumber($(this).val());
+            }
+        });
+
         function addForm() {
             save_method = "add";
             $('input[name=_method]').val('POST');
@@ -518,10 +536,17 @@
             
             // Reset the grand total in the add form
             $('#grand-total').text('0.00');
+
+            // Default date to today (still changeable)
+            var today = '{{ date('Y-m-d') }}';
+            $('#tanggal').val(today).datepicker('update');
             
             // Show the modal
             $('#modal-form').modal('show');
             $('.modal-title').text('Add New Sale Order');
+
+            // Auto-fill bill # from selected salesperson initials
+            fillNextBillNumber($('#modal-form #user_id').val());
         }
         
         // function viewBill(bill_number) {
@@ -694,7 +719,7 @@
             $('#view-bill-form .modal-title').text('View Sale Order');
             
             $.ajax({
-                url: "{{ url('/bill-data') }}/" + bill_number,
+                url: "{{ url('/bill-data') }}/" + encodeURIComponent(bill_number),
                 type: 'GET',
                 dataType: 'json',
                 success: function(data) {
@@ -994,7 +1019,7 @@
             $('.modal-title').text('Edit Sale Order');
             
             $.ajax({
-                url: "{{ url('/bill-data') }}/" + bill_number,
+                url: "{{ url('/bill-data') }}/" + encodeURIComponent(bill_number),
                 type: 'GET',
                 dataType: 'json',
                 success: function(data) {
@@ -1243,9 +1268,15 @@
                     $.ajax({
                         url: `/products-by-category/${categoryId}`,
                         type: 'GET',
+                        dataType: 'json',
                         success: function(data) {
                             $.each(data, function(id, name) {
-                                productSelect.append(`<option value="${id}">${name}</option>`);
+                                if (name && typeof name === 'object') {
+                                    id = name.id != null ? name.id : id;
+                                    name = name.nama != null ? name.nama : (name.name || '');
+                                }
+                                if (id == null || name === '' || name == null) return;
+                                productSelect.append($('<option></option>').val(id).text(name));
                             });
                         },
                         error: function() {
@@ -1306,7 +1337,7 @@
             
             // Send the AJAX request
             $.ajax({
-                url: "{{ url('productsOut') }}/" + billNumber,
+                url: "{{ url('productsOut') }}/" + encodeURIComponent(billNumber),
                 type: "POST",
                 data: JSON.stringify(formData),
                 contentType: "application/json",
@@ -1335,7 +1366,7 @@
             }).then((willDelete) => {
                 if (willDelete) {
                     $.ajax({
-                        url: "{{ url('productsOut') }}" + '/' + bill_number,
+                        url: "{{ url('productsOut') }}" + '/' + encodeURIComponent(bill_number),
                         type: "POST",
                         data: {
                             '_method': 'DELETE',

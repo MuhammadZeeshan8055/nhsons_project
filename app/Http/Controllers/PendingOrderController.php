@@ -127,8 +127,43 @@ class PendingOrderController extends Controller
     {
         $this->abortUnlessAdmin();
 
+        $latest = PendingOrder::pending()->orderBy('id', 'desc')->first(['id', 'bill_number']);
+
         return response()->json([
             'count' => PendingOrder::pending()->count(),
+            'latest_id' => $latest ? $latest->id : null,
+            'latest_bill' => $latest ? $latest->bill_number : null,
+        ]);
+    }
+
+    /**
+     * Staff poll: orders approved/rejected since last check.
+     */
+    public function staffUpdates(Request $request)
+    {
+        $this->abortUnlessStaffLike();
+
+        $since = $request->input('since');
+        $updates = collect();
+
+        if ($since) {
+            $updates = PendingOrder::where('user_id', Auth::id())
+                ->where('updated_at', '>', $since)
+                ->whereIn('status', ['approved', 'rejected'])
+                ->orderBy('updated_at', 'desc')
+                ->get(['id', 'bill_number', 'status'])
+                ->map(function ($order) {
+                    return [
+                        'id' => $order->id,
+                        'bill_number' => $order->bill_number,
+                        'status' => $order->status,
+                    ];
+                });
+        }
+
+        return response()->json([
+            'updates' => $updates,
+            'server_time' => now()->toIso8601String(),
         ]);
     }
 
@@ -158,8 +193,11 @@ class PendingOrderController extends Controller
             ->addColumn('action', function ($order) {
                 $html = '<a onclick="viewPending(' . $order->id . ')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a> ';
 
-                if ($order->status === 'pending') {
+                if ($order->status === 'pending' || $order->status === 'approved') {
                     $html .= '<a onclick="editPending(' . $order->id . ')" class="btn btn-warning btn-xs"><i class="fa fa-edit"></i> Edit</a> ';
+                }
+
+                if ($order->status === 'pending') {
                     $html .= '<a onclick="approvePending(' . $order->id . ')" class="btn btn-success btn-xs"><i class="fa fa-check"></i> Approve</a> ';
                     $html .= '<a onclick="rejectPending(' . $order->id . ')" class="btn btn-danger btn-xs"><i class="fa fa-times"></i> Reject</a>';
                 }
@@ -201,9 +239,14 @@ class PendingOrderController extends Controller
             ->addColumn('action', function ($order) {
                 $html = '<a onclick="viewPending(' . $order->id . ')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a> ';
 
+                // Staff: edit only while pending.
+                // To allow staff to edit payment after approval later, also show Edit when status === 'approved'
+                // (and remove the admin-only check in updateApprovedPayment).
                 if ($order->status === 'pending') {
-                    $html .= '<a onclick="editPending(' . $order->id . ')" class="btn btn-warning btn-xs"><i class="fa fa-edit"></i> Edit</a> ';
-                    $html .= '<a onclick="cancelPending(' . $order->id . ')" class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> Cancel</a>';
+                    if (Auth::user()->role !== 'hafiz') {
+                        $html .= '<a onclick="editPending(' . $order->id . ')" class="btn btn-warning btn-xs"><i class="fa fa-edit"></i> Edit</a> ';
+                        $html .= '<a onclick="cancelPending(' . $order->id . ')" class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> Cancel</a>';
+                    }
                 }
 
                 return $html;
@@ -445,21 +488,33 @@ class PendingOrderController extends Controller
     }
 
     /**
-     * Update pending order (owner staff or admin) while status=pending.
+     * Update pending order (owner staff or admin).
+     * Pending: full edit. Approved: payment method + total paid only (after delivery).
      */
     public function update(Request $request, $id)
     {
         $order = PendingOrder::findOrFail($id);
 
+        if (!$this->canEditOrder($order)) {
+            abort(401, 'Unauthorized');
+        }
+
+        // Approved orders: payment-only edit (admin only for now).
+        if ($order->status === 'approved') {
+            if (!$this->isAdmin()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Only admin can edit payment after approval.',
+                ], 403);
+            }
+            return $this->updateApprovedPayment($request, $order);
+        }
+
         if (!$order->isPending()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Only pending orders can be edited.',
+                'message' => 'Only pending or approved orders can be edited.',
             ], 422);
-        }
-
-        if (!$this->canEditOrder($order)) {
-            abort(401, 'Unauthorized');
         }
 
         $this->normalizeCostPrices($request);
@@ -569,6 +624,64 @@ class PendingOrderController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Pending order updated.',
+        ]);
+    }
+
+    /**
+     * After approval: payment method + total paid only (products/stock already posted).
+     * Admin-only for now. To enable staff later:
+     * 1) Show Edit for approved in apiMyPending()
+     * 2) Remove the isAdmin() guard in update() for approved status
+     * 3) Allow approved in staff_index editPending() status check
+     */
+    protected function updateApprovedPayment(Request $request, PendingOrder $order)
+    {
+        $this->validate($request, [
+            'total_paid' => 'required|numeric',
+            'pay_method' => 'nullable|array',
+            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
+            'pay_account' => 'nullable|array',
+            'pay_amount' => 'nullable|array',
+            'pay_amount.*' => 'nullable|numeric|min:0',
+        ]);
+
+        $paymentResult = $this->parseAndValidatePaymentSplits($request);
+        if (!empty($paymentResult['error'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $paymentResult['error'],
+            ], 422);
+        }
+        $paymentSplits = $paymentResult['splits'];
+        $totalPaid = $paymentResult['total_paid'];
+        $primary = !empty($paymentSplits) ? $paymentSplits[0] : null;
+
+        DB::beginTransaction();
+        try {
+            $order->update([
+                'total_paid' => $totalPaid,
+                'payment_method' => $primary ? $primary['payment_method'] : null,
+                'payment_account' => $primary ? $primary['payment_account'] : null,
+            ]);
+
+            $this->syncPaymentSplits($order, $paymentSplits);
+
+            Ledger::where('bill_number', $order->bill_number)->update([
+                'amount_paid' => $totalPaid,
+            ]);
+
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to update payment.',
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Payment updated.',
         ]);
     }
 

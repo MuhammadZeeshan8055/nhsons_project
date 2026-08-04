@@ -171,13 +171,11 @@ class LedgerController extends Controller
 
         $salespersonCustomerCount = 0;
         $sharedCustomerCount = 0;
-        $sharedCustomers = collect();
         $selectedSalespersonName = null;
 
         if (!empty($salespersonId)) {
             $salespersonCustomerCount = count(LedgerHelper::customerIdsForSalesperson($salespersonId));
             $sharedCustomerCount = count(LedgerHelper::sharedCustomerIds($salespersonId));
-            $sharedCustomers = LedgerHelper::sharedCustomersSummary($salespersonId);
             $selectedSalespersonName = optional(User::find($salespersonId))->name;
         }
 
@@ -187,7 +185,6 @@ class LedgerController extends Controller
             'users',
             'salespersonCustomerCount',
             'sharedCustomerCount',
-            'sharedCustomers',
             'selectedSalespersonName'
         ));
     }

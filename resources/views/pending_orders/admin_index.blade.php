@@ -67,7 +67,7 @@
     <div class="box box-warning">
         <div class="box-header">
             <h3 class="box-title">Salesperson Orders</h3>
-            <p class="help-block">Orders submitted by salesperson — approve to post into Sale Orders (product_keluar), or reject.</p>
+            <p class="help-block">Orders submitted by salesperson — approve to post into Sale Orders, or reject.</p>
         </div>
         <div class="box-body">
             <div class="row" style="margin-bottom:15px;">
@@ -211,8 +211,8 @@
             save_method = 'edit';
             $('input[name=_method]').val('PUT');
             $.get("{{ url('pending-orders') }}/" + id, function (data) {
-                if (data.status !== 'pending') {
-                    swal('Oops...', 'Only pending orders can be edited.', 'warning');
+                if (data.status !== 'pending' && data.status !== 'approved') {
+                    swal('Oops...', 'Only pending or approved orders can be edited.', 'warning');
                     return;
                 }
                 $('#id').val(data.id);
@@ -245,7 +245,7 @@
                 });
 
                 $('#modal-form').modal('show');
-                $('.modal-title').text('Edit Pending Order');
+                $('.modal-title').text(data.status === 'approved' ? 'Edit Payment' : 'Edit Pending Order');
             });
         }
 
@@ -436,6 +436,12 @@
                 table.ajax.reload();
             });
 
+            $(document).on('newPendingOrder', function () {
+                if ($('#status-filter').val() === 'pending' || $('#status-filter').val() === '') {
+                    table.ajax.reload(null, false);
+                }
+            });
+
             $('#customer_id').change(function () {
                 var customerId = $(this).val();
                 if (!customerId) return;
@@ -498,8 +504,19 @@
                 }
 
                 $.get("{{ url('products-by-category') }}/" + categoryId, function (data) {
-                    $.each(data, function (id, name) {
-                        productSelect.append('<option value="' + id + '">' + name + '</option>');
+                    $.each(data, function (key, value) {
+                        var id, name;
+                        if (value != null && typeof value === 'object') {
+                            id = value.id;
+                            name = value.nama != null ? value.nama : value.name;
+                        } else {
+                            id = key;
+                            name = value;
+                        }
+                        if (id == null || name == null || name === '' || typeof name === 'object') {
+                            return;
+                        }
+                        productSelect.append($('<option></option>').val(String(id)).text(String(name)));
                     });
                     var keep = previousProduct && productSelect.find('option[value="' + previousProduct + '"]').length
                         ? previousProduct

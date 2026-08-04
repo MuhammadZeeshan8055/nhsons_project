@@ -76,6 +76,8 @@ Route::group(['middleware' => 'auth'], function () {
 
 	Route::resource('productsIn', 'ProductMasukController');
 	Route::get('/apiProductsIn', 'ProductMasukController@apiProductsIn')->name('api.productsIn');
+	Route::get('/productsIn-group/{supplierId}/{tanggal}', 'ProductMasukController@getGroupData')->name('productsIn.groupData');
+	Route::post('/productsIn-group/delete', 'ProductMasukController@destroyGroup')->name('productsIn.destroyGroup');
 	Route::get('/exportProductMasukAll', 'ProductMasukController@exportProductMasukAll')->name('exportPDF.productMasukAll');
 	Route::get('/exportProductMasukAllExcel', 'ProductMasukController@exportExcel')->name('exportExcel.productMasukAll');
 	Route::get('/exportProductMasuk/{id}', 'ProductMasukController@exportProductMasuk')->name('exportPDF.productMasuk');
@@ -85,6 +87,7 @@ Route::group(['middleware' => 'auth'], function () {
 	Route::resource('user', 'UserController');
 	Route::get('/apiUser', 'UserController@apiUsers')->name('api.users');
 	Route::get('/bill-data/{bill_number}', [ProductKeluarController::class, 'getBillData']);
+	Route::get('/api/next-bill-number', [ProductKeluarController::class, 'nextBillNumber'])->name('api.nextBillNumber');
     Route::put('productsOut/{bill_number}', 'ProductKeluarController@update')->name('productsOut.update');
     
     Route::get('/ledgers-by-customer/{id}', [ProductKeluarController::class, 'getByCustomer']);
@@ -107,6 +110,7 @@ Route::group(['middleware' => 'auth'], function () {
     Route::get('api/pending-orders', 'PendingOrderController@apiPending')->name('api.pendingOrders');
     Route::get('api/my-pending-orders', 'PendingOrderController@apiMyPending')->name('api.myPendingOrders');
     Route::get('api/pending-orders/count', 'PendingOrderController@count')->name('api.pendingOrders.count');
+    Route::get('api/my-pending-orders/updates', 'PendingOrderController@staffUpdates')->name('api.myPendingOrders.updates');
     Route::get('pending-orders/{id}/receipt/download', 'PendingOrderController@downloadReceipt')->name('pending-orders.receipt.download');
     Route::get('pending-orders/{id}/receipt', 'PendingOrderController@receipt')->name('pending-orders.receipt');
     Route::get('pending-orders/{id}', 'PendingOrderController@show')->name('pending-orders.show');

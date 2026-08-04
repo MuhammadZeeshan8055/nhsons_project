@@ -51,27 +51,6 @@
                     @else
                         &nbsp;|&nbsp; No shared customers.
                     @endif
-
-                    @if($sharedCustomers->count() > 0)
-                        <hr style="margin: 8px 0; border-top-color: #bce8f1;">
-                        <div style="margin-bottom: 4px;"><strong>Shared customers with pending</strong> — click to filter (0.00 hidden):</div>
-                        <ul style="margin-bottom: 0; padding-left: 18px;">
-                            @foreach($sharedCustomers as $shared)
-                                <li style="margin-bottom: 4px;">
-                                    <a href="{{ url()->current() }}?salesperson_id={{ request('salesperson_id') }}&customer_id={{ $shared->id }}">
-                                        {{ $shared->name }}
-                                    </a>
-                                    —
-                                    <span style="color: {{ $shared->outstanding > 0 ? '#a94442' : '#3c763d' }}; font-weight: 600;">
-                                        {{ number_format($shared->outstanding, 2) }}
-                                    </span>
-                                    @if($shared->other_salespersons)
-                                        <span class="text-muted">(also: {{ $shared->other_salespersons }})</span>
-                                    @endif
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
                 </div>
             </div>
         </div>

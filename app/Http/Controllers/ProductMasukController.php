@@ -189,6 +189,7 @@ class ProductMasukController extends Controller
 
     /**
      * Remove the specified resource from storage.
+     * Accepts either a single row id, or supplier_id + tanggal to delete a whole group.
      *
      * @param  int  $id
      * @return \Illuminate\Http\Response
@@ -203,25 +204,86 @@ class ProductMasukController extends Controller
         ]);
     }
 
+    public function destroyGroup(Request $request)
+    {
+        $this->validate($request, [
+            'supplier_id' => 'required|integer',
+            'tanggal'     => 'required|date',
+        ]);
 
+        Product_Masuk::where('supplier_id', $request->supplier_id)
+            ->whereDate('tanggal', $request->tanggal)
+            ->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Purchase group deleted'
+        ]);
+    }
 
     public function apiProductsIn()
     {
-        $product = Product_Masuk::all();
+        // Group purchases by supplier + date (same day / same supplier = one row)
+        $groups = Product_Masuk::with('supplier')
+            ->get()
+            ->groupBy(function ($item) {
+                return $item->supplier_id . '|' . $item->tanggal;
+            })
+            ->map(function ($group) {
+                $first = $group->first();
 
-        return Datatables::of($product)
-            ->addColumn('products_name', function ($product) {
-                return $product->product->nama;
+                return (object) [
+                    'id'            => $first->id,
+                    'supplier_id'   => $first->supplier_id,
+                    'supplier_name' => optional($first->supplier)->nama,
+                    'tanggal'       => $first->tanggal,
+                    'total'         => $group->sum(function ($row) {
+                        return $row->total_price ?? ($row->qty * $row->price);
+                    }),
+                    'item_count'    => $group->count(),
+                    'total_qty'     => $group->sum('qty'),
+                ];
             })
-            ->addColumn('supplier_name', function ($product) {
-                return $product->supplier->nama;
-            })
-            ->addColumn('action', function ($product) {
-                return 
-                // '<a onclick="editForm(' . $product->id . ')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ' .
-                    '<a onclick="deleteData(' . $product->id . ')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a> ';
-            })
-            ->rawColumns(['products_name', 'supplier_name', 'action'])->make(true);
+            ->sortByDesc('tanggal')
+            ->values();
+
+        return Datatables::of($groups)->make(true);
+    }
+
+    /**
+     * Return all product lines for a supplier + date group (for View modal).
+     */
+    public function getGroupData($supplierId, $tanggal)
+    {
+        $items = Product_Masuk::with(['product.category', 'supplier'])
+            ->where('supplier_id', $supplierId)
+            ->whereDate('tanggal', $tanggal)
+            ->get();
+
+        if ($items->isEmpty()) {
+            return response()->json(['error' => 'Purchase group not found'], 404);
+        }
+
+        $first = $items->first();
+        $mapped = $items->map(function ($item) {
+            return [
+                'id'            => $item->id,
+                'product_id'    => $item->product_id,
+                'product_name'  => optional($item->product)->nama,
+                'category_name' => optional(optional($item->product)->category)->name,
+                'qty'           => $item->qty,
+                'price'         => $item->price,
+                'total_price'   => $item->total_price ?? ($item->qty * $item->price),
+            ];
+        });
+
+        return response()->json([
+            'supplier_id'   => $first->supplier_id,
+            'supplier_name' => optional($first->supplier)->nama,
+            'tanggal'       => $first->tanggal,
+            'grand_total'   => $mapped->sum('total_price'),
+            'items'         => $mapped,
+        ]);
     }
 
     public function exportProductMasukAll()
@@ -245,9 +307,15 @@ class ProductMasukController extends Controller
 
     public function getProductsByCategory($categoryId)
     {
+        // Priority: Clip → Wedge → everything else, then A-Z within each group.
         $products = Product::where('category_id', $categoryId)
+            ->orderByRaw("CASE
+                WHEN nama LIKE '%Clip%' THEN 1
+                WHEN nama LIKE '%Wedge%' THEN 2
+                ELSE 3
+            END")
             ->orderBy('nama', 'ASC')
-            ->pluck('nama', 'id');
+            ->get(['id', 'nama']);
 
         return response()->json($products);
     }

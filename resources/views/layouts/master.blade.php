@@ -88,7 +88,11 @@
                 <!-- Navbar Right Menu -->
                 <div class="navbar-custom-menu">
                     <ul class="nav navbar-nav">
-                        <!-- Messages: style can be found in dropdown.less-->
+                        @if(auth()->check() && in_array(auth()->user()->role, ['admin', 'staff', 'hafiz']))
+                        <li id="order-notify-toggle" title="Click to mute/unmute order alerts">
+                            <a href="#"><i id="order-notify-bell" class="fa fa-bell"></i></a>
+                        </li>
+                        @endif
                         <!-- User Account Menu -->
                         <li class="dropdown user user-menu">
                             <!-- Menu Toggle Button -->
@@ -179,9 +183,16 @@
     <!-- AdminLTE App -->
     <script src="{{ asset('assets/dist/js/adminlte.min.js') }}"></script>
 
+    @if(auth()->check() && in_array(auth()->user()->role, ['admin', 'staff', 'hafiz']))
+    <script src="{{ asset('assets/js/order-notifications.js') }}"></script>
+    @endif
+
     @if(auth()->check() && auth()->user()->role === 'admin')
     <script>
-        function refreshPendingCount() {
+        var lastPendingCount = null;
+        var lastLatestId = null;
+
+        function refreshPendingCount(isInitial) {
             $.get("{{ route('api.pendingOrders.count') }}", function (data) {
                 var $badge = $('#pending-orders-badge');
                 if (data.count > 0) {
@@ -189,11 +200,52 @@
                 } else {
                     $badge.hide();
                 }
+
+                var isNew = !isInitial && lastLatestId !== null && data.latest_id && data.latest_id > lastLatestId;
+                if (isNew) {
+                    var label = data.latest_bill ? ('Bill ' + data.latest_bill) : ('Order #' + data.latest_id);
+                    OrderNotify.alert('New Sale Order', label + ' submitted for approval.', "{{ route('pending-orders.index') }}");
+                    $(document).trigger('newPendingOrder');
+                }
+
+                lastPendingCount = data.count;
+                lastLatestId = data.latest_id;
             });
         }
+
         $(function () {
-            refreshPendingCount();
-            setInterval(refreshPendingCount, 60000);
+            OrderNotify.bindToggle();
+            OrderNotify.requestPermission();
+            refreshPendingCount(true);
+            setInterval(function () { refreshPendingCount(false); }, 15000);
+        });
+    </script>
+    @elseif(auth()->check() && in_array(auth()->user()->role, ['staff', 'hafiz']))
+    <script>
+        var lastStaffPollTime = null;
+        var notifiedStaffUpdates = {};
+
+        function pollStaffOrderUpdates(isInitial) {
+            var params = lastStaffPollTime ? { since: lastStaffPollTime } : {};
+            $.get("{{ route('api.myPendingOrders.updates') }}", params, function (data) {
+                if (!isInitial && data.updates && data.updates.length) {
+                    data.updates.forEach(function (u) {
+                        if (notifiedStaffUpdates[u.id + '-' + u.status]) return;
+                        notifiedStaffUpdates[u.id + '-' + u.status] = true;
+                        var statusLabel = u.status === 'approved' ? 'Approved' : 'Rejected';
+                        OrderNotify.alert('Order ' + statusLabel, 'Bill ' + u.bill_number + ' was ' + u.status + '.', "{{ route('pending-orders.staff') }}");
+                        $(document).trigger('staffOrderUpdated');
+                    });
+                }
+                lastStaffPollTime = data.server_time;
+            });
+        }
+
+        $(function () {
+            OrderNotify.bindToggle();
+            OrderNotify.requestPermission();
+            pollStaffOrderUpdates(true);
+            setInterval(function () { pollStaffOrderUpdates(false); }, 15000);
         });
     </script>
     @endif
