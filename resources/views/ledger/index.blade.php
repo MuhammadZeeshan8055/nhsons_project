@@ -16,61 +16,123 @@
                             {{ number_format($totalBalance, 2) }}
                         </h3>
                         <p>
-                            @if(request('customer_id'))
-                                @php
-                                    $selectedCustomer = App\Customer::find(request('customer_id'));
-                                @endphp
-                                {{ $selectedCustomer ? $selectedCustomer->nama : 'Selected Customer' }} Balance
+                            @php
+                                $selectedCustomer = request('customer_id')
+                                    ? App\Customer::find(request('customer_id'))
+                                    : null;
+                            @endphp
+                            @if($selectedCustomer && request('salesperson_id') && $selectedSalespersonName)
+                                {{ $selectedCustomer->nama }} — {{ $selectedSalespersonName }} bills due
+                            @elseif($selectedCustomer)
+                                {{ $selectedCustomer->nama }} Balance
+                            @elseif(request('salesperson_id') && $selectedSalespersonName)
+                                {{ $selectedSalespersonName }} — Market Cash (their bills only)
                             @else
                                 Total Cash Running In Market
                             @endif
                         </p>
                     </div>
-                    </a>
                 </div>
             </div>
             <div class="col-lg-4 col-xs-6"></div>
         </div>
+
+        @if(request('salesperson_id'))
+        <div class="row" style="margin-bottom: 10px;">
+            <div class="col-md-10 col-md-offset-1">
+                <div class="alert alert-info" style="margin-bottom: 0;">
+                    <strong>{{ $selectedSalespersonName ?: 'Salesperson' }}:</strong>
+                    bill-wise view —
+                    {{ $salespersonCustomerCount }} customer(s) they sold to
+                    @if($sharedCustomerCount > 0)
+                        &nbsp;|&nbsp;
+                        <strong>{{ $sharedCustomerCount }}</strong> shared with others
+                        (only <em>this</em> salesperson’s bills are counted)
+                    @else
+                        &nbsp;|&nbsp; No shared customers.
+                    @endif
+
+                    @if($sharedCustomers->count() > 0)
+                        <hr style="margin: 8px 0; border-top-color: #bce8f1;">
+                        <div style="margin-bottom: 4px;"><strong>Shared customers with pending</strong> — click to filter (0.00 hidden):</div>
+                        <ul style="margin-bottom: 0; padding-left: 18px;">
+                            @foreach($sharedCustomers as $shared)
+                                <li style="margin-bottom: 4px;">
+                                    <a href="{{ url()->current() }}?salesperson_id={{ request('salesperson_id') }}&customer_id={{ $shared->id }}">
+                                        {{ $shared->name }}
+                                    </a>
+                                    —
+                                    <span style="color: {{ $shared->outstanding > 0 ? '#a94442' : '#3c763d' }}; font-weight: 600;">
+                                        {{ number_format($shared->outstanding, 2) }}
+                                    </span>
+                                    @if($shared->other_salespersons)
+                                        <span class="text-muted">(also: {{ $shared->other_salespersons }})</span>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            </div>
+        </div>
+        @endif
+
         <div class="box-header">
             <h3 class="box-title">List of Ledger</h3>
         </div>
 
-        <form method="GET" action="{{ url()->current() }}">
+        <form method="GET" action="{{ url()->current() }}" id="ledger-filter-form">
             <div class="row">
-                <div class="col-md-4">
+                <div class="col-md-3">
+                    <div class="box-header">
+                        <label class="control-label">Salesperson</label>
+                        <select name="salesperson_id" class="form-control select" id="salesperson_id">
+                            <option value="">-- All Salespersons --</option>
+                            @foreach($users as $id => $name)
+                                <option value="{{ $id }}" {{ request('salesperson_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
                     <div class="box-header">
                         <label class="control-label">Customer</label>
-                        <select name="customer_id" class="form-control select" id="customer_id" onchange="this.form.submit()">
+                        <select name="customer_id" class="form-control select" id="customer_id">
                             <option value="">-- Choose Customer --</option>
                             @foreach($customers as $id => $name)
                                 <option value="{{ $id }}" {{ request('customer_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
                             @endforeach
                         </select>
-                        <span class="help-block with-errors"></span>
+                        @if(request('salesperson_id') && $salespersonCustomerCount === 0)
+                            <span class="help-block text-muted">No customers found for this salesperson.</span>
+                        @elseif(request('salesperson_id'))
+                            <span class="help-block text-muted">Customers they sold to — list shows only their bills.</span>
+                        @endif
                     </div>
                 </div>
-                
-                @if(request('customer_id'))
-                <div class="col-md-3">
+
+                @if(request('customer_id') || request('salesperson_id'))
+                <div class="col-md-2">
                     <div class="box-header">
                         <label class="control-label">Date From</label>
                         <input type="date" name="date_from" class="form-control" id="date_from" value="{{ request('date_from') }}">
                     </div>
                 </div>
-                
-                <div class="col-md-3">
+
+                <div class="col-md-2">
                     <div class="box-header">
                         <label class="control-label">Date To</label>
                         <input type="date" name="date_to" class="form-control" id="date_to" value="{{ request('date_to') }}">
                     </div>
                 </div>
-                
+
                 <div class="col-md-2">
                     <div class="box-header">
                         <label class="control-label">&nbsp;</label>
                         <div>
                             <button type="submit" class="btn btn-primary">Filter</button>
-                            <a href="{{ url()->current() }}?customer_id={{ request('customer_id') }}" class="btn btn-default">Clear</a>
+                            <a href="{{ url()->current() }}" class="btn btn-default">Clear</a>
                         </div>
                     </div>
                 </div>
@@ -81,10 +143,9 @@
         @if(auth()->user()->role === 'admin')
         <div class="box-header">
             <a onclick="addForm()" class="btn btn-success"><i class="fa fa-plus"></i> Add Ledger</a>
-            
-            <!-- PDF Export Button - Only show when customer is selected -->
+
             @if(request('customer_id'))
-                <a href="{{ route('ledger.exportPDF', ['customer_id' => request('customer_id'), 'date_from' => request('date_from'), 'date_to' => request('date_to')]) }}" 
+                <a href="{{ route('ledger.exportPDF', ['customer_id' => request('customer_id'), 'salesperson_id' => request('salesperson_id'), 'date_from' => request('date_from'), 'date_to' => request('date_to')]) }}"
                    class="btn btn-danger" target="_blank">
                     <i class="fa fa-file-pdf-o"></i> Export Customer PDF
                 </a>
@@ -92,7 +153,6 @@
         </div>
         @endif
 
-        <!-- /.box-header -->
         <div class="box-body">
             <table id="sales-table" class="table table-bordered table-hover table-striped">
                 <thead>
@@ -123,27 +183,50 @@
                 </tfoot>
             </table>
         </div>
-        <!-- /.box-body -->
     </div>
 
     @include('ledger.form')
 @endsection
 
 @section('bot')
-    <!-- DataTables -->
     <script src=" {{ asset('assets/bower_components/datatables.net/js/jquery.dataTables.min.js') }} "></script>
     <script src="{{ asset('assets/bower_components/datatables.net-bs/js/dataTables.bootstrap.min.js') }} "></script>
-
-    {{-- Validator --}}
     <script src="{{ asset('assets/validator/validator.min.js') }}"></script>
 
     <script type="text/javascript">
+        function buildFilterUrl(overrides) {
+            var params = {};
+            var salesperson = $('#salesperson_id').val();
+            var customer = $('#customer_id').val();
+            var dateFrom = $('#date_from').val();
+            var dateTo = $('#date_to').val();
+
+            if (salesperson) params.salesperson_id = salesperson;
+            if (customer) params.customer_id = customer;
+            if (dateFrom) params.date_from = dateFrom;
+            if (dateTo) params.date_to = dateTo;
+
+            if (overrides) {
+                Object.keys(overrides).forEach(function (key) {
+                    if (overrides[key] === null || overrides[key] === '') {
+                        delete params[key];
+                    } else {
+                        params[key] = overrides[key];
+                    }
+                });
+            }
+
+            var qs = $.param(params);
+            return "{{ url()->current() }}" + (qs ? '?' + qs : '');
+        }
+
         var table = $('#sales-table').DataTable({
             processing: true,
             serverSide: true,
             ajax: {
                 url: "{{ route('api.ledger') }}",
                 data: function (d) {
+                    d.salesperson_id = $('#salesperson_id').val();
                     d.customer_id = $('#customer_id').val();
                     d.date_from = "{{ request('date_from') }}";
                     d.date_to = "{{ request('date_to') }}";
@@ -170,38 +253,21 @@
                     orderable: false,
                     searchable: false
                 }
-            ],
-            // Optional: Add footer callback to show totals in table footer
-            // footerCallback: function (row, data, start, end, display) {
-            //     var api = this.api();
+            ]
+        });
 
-            //     // Calculate totals for current page
-            //     var totalBill = 0;
-            //     var totalPaid = 0;
-            //     var totalBalance = 0;
-                
-            //     api.rows({ page: 'current' }).data().each(function (rowData) {
-            //         totalBill += parseFloat(rowData.bill_amount.replace(/,/g, '')) || 0;
-            //         totalPaid += parseFloat(rowData.amount_paid.replace(/,/g, '')) || 0;
-            //     });
-                
-            //     totalBalance = totalBill - totalPaid;
-
-            //     // Update footer
-            //     $(api.column(3).footer()).html('Total: ' + totalBill.toFixed(2));
-            //     $(api.column(4).footer()).html('Total: ' + totalPaid.toFixed(2));
-            //     $(api.column(5).footer()).html('Total: ' + totalBalance.toFixed(2));
-            // }
+        // Changing salesperson rebuilds customer list from server
+        $('#salesperson_id').on('change', function () {
+            window.location.href = buildFilterUrl({
+                salesperson_id: $(this).val() || null,
+                customer_id: null
+            });
         });
 
         $('#customer_id').on('change', function () {
-            table.ajax.reload();
-            // Reload page to show/hide PDF button and date filters and update balance
-            if ($(this).val()) {
-                window.location.href = "{{ url()->current() }}?customer_id=" + $(this).val();
-            } else {
-                window.location.href = "{{ url()->current() }}";
-            }
+            window.location.href = buildFilterUrl({
+                customer_id: $(this).val() || null
+            });
         });
 
         function addForm() {
@@ -262,7 +328,6 @@
                             type: 'success',
                             timer: '1500'
                         });
-                        // Reload page to update the balance widget
                         setTimeout(function() {
                             window.location.reload();
                         }, 1500);
@@ -301,7 +366,6 @@
                                 type: 'success',
                                 timer: '1500'
                             });
-                            // Reload page to update the balance widget
                             setTimeout(function() {
                                 window.location.reload();
                             }, 1500);
