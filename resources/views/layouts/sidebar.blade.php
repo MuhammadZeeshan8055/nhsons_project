@@ -84,6 +84,7 @@
                     <li><a href="{{ route('user.index') }}"><i class="fa fa-user-secret"></i> <span>System Users</span></a></li>
                 @elseif(auth()->user()->role === 'staff' || auth()->user()->role === 'hafiz')
                     <li><a href="{{ route('products.index') }}"><i class="fa fa-cubes"></i> <span>Stock</span></a></li>
+                    <li><a href="{{ route('customers.index') }}"><i class="fa fa-users"></i> <span>Customer</span></a></li>
                     <li><a href="{{ route('pending-orders.staff') }}"><i class="fa fa-cart-plus"></i> <span>Sale Order</span></a></li>
                 @endif
             </ul>

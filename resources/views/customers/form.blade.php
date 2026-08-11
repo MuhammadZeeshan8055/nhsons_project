@@ -36,7 +36,10 @@
 
                         <div class="form-group">
                             <label >Phone</label>
-                            <input type="text" class="form-control" id="telepon" name="telepon"   required>
+                            <input type="text" class="form-control" id="telepon" name="telepon"
+                                   placeholder="Enter number eg 03021234567"
+                                   inputmode="numeric" pattern="[0-9]{11}" maxlength="11"
+                                   data-minlength="11" data-error="Phone must be 11 digits like 03021234567" required>
                             <span class="help-block with-errors"></span>
                         </div>
 

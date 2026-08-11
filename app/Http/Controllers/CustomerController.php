@@ -15,7 +15,12 @@ class CustomerController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('role:admin,staff');
+        $this->middleware('role:admin,staff,hafiz');
+    }
+
+    private function isAdmin()
+    {
+        return auth()->check() && auth()->user()->role === 'admin';
     }
     /**
      * Display a listing of the resource.
@@ -50,7 +55,9 @@ class CustomerController extends Controller
             'nama'      => 'required',
             // 'alamat'    => 'required',
             // 'email'     => 'required|unique:customers',
-            'telepon'   => 'required',
+            'telepon'   => 'required|regex:/^[0-9]{11}$/',
+        ], [
+            'telepon.regex' => 'Phone must be 11 digits like 03025330704',
         ]);
 
         Customer::create($request->all());
@@ -81,6 +88,10 @@ class CustomerController extends Controller
      */
     public function edit($id)
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can edit customers');
+        }
+
         $customer = Customer::find($id);
         return $customer;
     }
@@ -94,11 +105,17 @@ class CustomerController extends Controller
      */
     public function update(Request $request, $id)
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can update customers');
+        }
+
         $this->validate($request, [
             'nama'      => 'required|string|min:2',
             // 'alamat'    => 'required|string|min:2',
             // 'email'     => 'required|string|email|max:255|unique:customers',
-            'telepon'   => 'required|string|min:2',
+            'telepon'   => 'required|regex:/^[0-9]{11}$/',
+        ], [
+            'telepon.regex' => 'Phone must be 11 digits like 03025330704',
         ]);
 
         $customer = Customer::findOrFail($id);
@@ -119,7 +136,20 @@ class CustomerController extends Controller
      */
     public function destroy($id)
     {
-        Customer::destroy($id);
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can delete customers');
+        }
+
+        $customer = Customer::findOrFail($id);
+
+        if ($customer->ledgers()->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete customer with ledger records'
+            ], 422);
+        }
+
+        $customer->delete();
 
         return response()->json([
             'success'    => true,
@@ -129,10 +159,15 @@ class CustomerController extends Controller
 
     public function apiCustomers()
     {
-        $customer = Customer::all();
+        $customer = Customer::query()->orderBy('id', 'desc');
+        $isAdmin = $this->isAdmin();
 
         return Datatables::of($customer)
-            ->addColumn('action', function($customer){
+            ->addColumn('action', function($customer) use ($isAdmin) {
+                if (!$isAdmin) {
+                    return '';
+                }
+
                 return '<a onclick="editForm('. $customer->id .')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ' .
                     '<a onclick="deleteData('. $customer->id .')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
             })
@@ -141,6 +176,10 @@ class CustomerController extends Controller
 
     public function ImportExcel(Request $request)
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can import customers');
+        }
+
         //Validasi
         $this->validate($request, [
             'file' => 'required|mimes:xls,xlsx'
@@ -159,6 +198,10 @@ class CustomerController extends Controller
 
     public function exportCustomersAll()
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can export customers');
+        }
+
         $customers = Customer::all();
         $pdf = PDF::loadView('customers.CustomersAllPDF',compact('customers'));
         return $pdf->download('customers.pdf');
@@ -166,6 +209,10 @@ class CustomerController extends Controller
 
     public function exportExcel()
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can export customers');
+        }
+
         return (new ExportCustomers)->download('customers.xlsx');
     }
 }

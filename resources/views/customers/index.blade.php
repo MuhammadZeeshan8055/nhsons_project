@@ -14,14 +14,15 @@
         <div class="box-header">
             <h3 class="box-title">List of Customers</h3>
         </div>
-        @if(auth()->user()->role === 'admin')
-
+        @if(in_array(auth()->user()->role, ['admin', 'staff', 'hafiz']))
         <div class="box-header">
             <a onclick="addForm()" class="btn btn-success"><i class="fa fa-plus"></i> Add Customers</a>
+            @if(auth()->user()->role === 'admin')
             <a href="{{ route('exportPDF.customersAll') }}" class="btn btn-danger"><i class="fa fa-file-pdf-o"></i> Export
                 PDF</a>
             <a href="{{ route('exportExcel.customersAll') }}" class="btn btn-primary"><i class="fa fa-file-excel-o"></i>
                 Export Excel</a>
+            @endif
         </div>
         @endif
 
@@ -36,7 +37,9 @@
                         {{-- <th>Address</th> --}}
                         {{-- <th>Email</th> --}}
                         <th>Contact</th>
+                        @if(auth()->user()->role === 'admin')
                         <th>Actions</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -75,34 +78,41 @@
     {{-- </script> --}}
 
     <script type="text/javascript">
+        var isAdmin = @json(auth()->user()->role === 'admin');
+        var columns = [{
+                data: null,
+                name: 'id',
+                render: function(data, type, row, meta) {
+                    return meta.row + 1; // Sequential numbering starting from 1
+                }
+            },
+            {
+                data: 'nama',
+                name: 'nama'
+            },
+            // {data: 'alamat', name: 'alamat'},
+            // {data: 'email', name: 'email'},
+            {
+                data: 'telepon',
+                name: 'telepon'
+            }
+        ];
+
+        if (isAdmin) {
+            columns.push({
+                data: 'action',
+                name: 'action',
+                orderable: false,
+                searchable: false
+            });
+        }
+
         var table = $('#customer-table').DataTable({
             processing: true,
             serverSide: true,
             ajax: "{{ route('api.customers') }}",
-            columns: [{
-                    data: null,
-                    name: 'id',
-                    render: function(data, type, row, meta) {
-                        return meta.row + 1; // Sequential numbering starting from 1
-                    }
-                },
-                {
-                    data: 'nama',
-                    name: 'nama'
-                },
-                // {data: 'alamat', name: 'alamat'},
-                // {data: 'email', name: 'email'},
-                {
-                    data: 'telepon',
-                    name: 'telepon'
-                },
-                {
-                    data: 'action',
-                    name: 'action',
-                    orderable: false,
-                    searchable: false
-                }
-            ]
+            order: [[0, 'desc']],
+            columns: columns
         });
 
         function addForm() {
@@ -164,12 +174,15 @@
                             timer: '1500'
                         })
                     },
-                    error: function() {
+                    error: function(xhr) {
+                        var message = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'Unable to delete customer';
                         swal({
                             title: 'Oops...',
-                            text: data.message,
+                            text: message,
                             type: 'error',
-                            timer: '1500'
+                            timer: '2500'
                         })
                     }
                 });
@@ -177,6 +190,10 @@
         }
 
         $(function() {
+            $('#telepon').on('input', function() {
+                this.value = this.value.replace(/\D/g, '').slice(0, 11);
+            });
+
             $('#modal-form form').validator().on('submit', function(e) {
                 if (!e.isDefaultPrevented()) {
                     
@@ -209,12 +226,20 @@
                             // Re-enable submit button
                             $submitBtn.prop('disabled', false).text('Submit');
                         },
-                        error: function(data) {
+                        error: function(xhr) {
+                            var message = 'Unable to save customer';
+                            if (xhr.responseJSON) {
+                                if (xhr.responseJSON.errors && xhr.responseJSON.errors.telepon) {
+                                    message = xhr.responseJSON.errors.telepon[0];
+                                } else if (xhr.responseJSON.message) {
+                                    message = xhr.responseJSON.message;
+                                }
+                            }
                             swal({
                                 title: 'Oops...',
-                                text: data.message,
+                                text: message,
                                 type: 'error',
-                                timer: '1500'
+                                timer: '2500'
                             })
                             
                             // Re-enable submit button on error
