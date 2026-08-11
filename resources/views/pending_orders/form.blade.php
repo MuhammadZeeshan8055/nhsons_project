@@ -207,6 +207,52 @@
         margin-bottom: 10px;
     }
 
+    #modal-form .confirm-product {
+        width: 100%;
+        height: 40px;
+        margin-top: 10px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    #modal-form .product-card.is-confirmed {
+        border-color: #b5e0c5;
+        background: #fafffc;
+    }
+    #modal-form .product-card.is-confirmed .product-card-head {
+        background: #f0fff6;
+    }
+
+    /* Mobile snackbar confirmation */
+    .so-toast {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 72px;
+        z-index: 1060;
+        max-width: 420px;
+        margin: 0 auto;
+        background: #1f7a4d;
+        color: #fff;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: center;
+        line-height: 1.35;
+        box-shadow: 0 8px 24px rgba(0,0,0,.18);
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+        transition: opacity .2s ease, transform .2s ease;
+    }
+    .so-toast.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    .so-toast.so-toast-warn {
+        background: #c27a12;
+    }
+
     #modal-form .totals-block {
         margin-bottom: 4px;
     }
@@ -590,6 +636,9 @@
                                         <input type="number" step="any" name="total[]" class="form-control" placeholder="Total" required inputmode="decimal">
                                     </div>
                                 </div>
+                                <button type="button" class="btn btn-success confirm-product">
+                                    <i class="fa fa-check"></i> Confirm product
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1136,18 +1185,42 @@
         });
     }
 
-    function updateProductRowSummary($row) {
-        var index = $row.index() + 1;
+    function showSaleOrderToast(message, type) {
+        var $toast = $('#so-toast');
+        if (!$toast.length) {
+            $toast = $('<div id="so-toast" class="so-toast" role="status" aria-live="polite"></div>');
+            $('body').append($toast);
+        }
+        clearTimeout(window._soToastTimer);
+        $toast
+            .toggleClass('so-toast-warn', type === 'warn')
+            .text(message)
+            .addClass('is-visible');
+        window._soToastTimer = setTimeout(function () {
+            $toast.removeClass('is-visible');
+        }, 2200);
+    }
+
+    function getProductRowName($row) {
         var productName = $row.find('.product-select option:selected').text() || '';
         if (!productName || productName.indexOf('Choose') === 0 || !$row.find('.product-select').val()) {
-            productName = '';
+            return '';
         }
+        return $.trim(productName);
+    }
+
+    function updateProductRowSummary($row) {
+        var index = $row.index() + 1;
+        var productName = getProductRowName($row);
         var qty = $row.find('input[name="qty[]"]').val() || '';
         var total = $row.find('input[name="total[]"]').val() || '';
 
         $row.find('.product-card-title').text(productName || ('Product ' + index));
 
         var parts = [];
+        if ($row.hasClass('is-confirmed') && productName) {
+            parts.push('Added');
+        }
         if (qty) parts.push('Qty ' + qty);
         if (total) parts.push('PKR ' + total);
         $row.find('.product-card-summary').text(parts.length ? parts.join(' · ') : 'Tap to edit');
@@ -1160,6 +1233,34 @@
 
     function collapseAllProductRows() {
         $('#product-wrapper .product-row').removeClass('is-expanded');
+    }
+
+    function confirmProductRow($row) {
+        var productId = $row.find('.product-select').val();
+        var productName = getProductRowName($row);
+        var qty = parseFloat($row.find('input[name="qty[]"]').val());
+        var price = parseFloat($row.find('input[name="price[]"]').val());
+
+        if (!productId) {
+            showSaleOrderToast('Select a product first', 'warn');
+            return false;
+        }
+        if (!qty || qty <= 0) {
+            showSaleOrderToast('Enter quantity for ' + productName, 'warn');
+            return false;
+        }
+        if (isNaN(price) || price < 0) {
+            showSaleOrderToast('Enter price for ' + productName, 'warn');
+            return false;
+        }
+
+        $row.addClass('is-confirmed').removeClass('is-expanded');
+        updateProductRowSummary($row);
+        if (typeof updateGrandTotal === 'function') {
+            updateGrandTotal();
+        }
+        showSaleOrderToast('Product added · ' + productName);
+        return true;
     }
 
     function updateProductsCount() {
@@ -1180,6 +1281,10 @@
             } else {
                 expandProductRow($row);
             }
+        });
+
+        $(document).off('click.confirmProduct').on('click.confirmProduct', '#modal-form .confirm-product', function () {
+            confirmProductRow($(this).closest('.product-row'));
         });
     }
 </script>

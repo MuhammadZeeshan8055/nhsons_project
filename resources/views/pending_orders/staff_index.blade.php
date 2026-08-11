@@ -479,6 +479,9 @@
                                 <input type="number" step="any" name="total[]" class="form-control" placeholder="Total" required inputmode="decimal">
                             </div>
                         </div>
+                        <button type="button" class="btn btn-success confirm-product">
+                            <i class="fa fa-check"></i> Confirm product
+                        </button>
                     </div>
                 </div>`;
             collapseAllProductRows();
@@ -491,6 +494,7 @@
                 $row.find('input[name="qty[]"]').val(item.qty);
                 $row.find('input[name="price[]"]').val(item.price);
                 $row.find('input[name="total[]"]').val(item.total);
+                $row.addClass('is-confirmed');
             }
             renumberProductCards();
             updateProductRowSummary($row);
@@ -685,6 +689,7 @@
                 var $row = $(this).closest('.product-row');
                 var productId = $(this).val();
                 var costPriceInput = $row.find('.cost-price-input');
+                $row.removeClass('is-confirmed');
                 updateProductRowSummary($row);
                 if (!productId) {
                     costPriceInput.val('0');
@@ -699,6 +704,7 @@
 
             $(document).on('input', '#modal-form input[name="qty[]"], #modal-form input[name="price[]"], #modal-form input[name="total[]"]', function () {
                 var row = $(this).closest('.product-row');
+                row.removeClass('is-confirmed');
                 if ($(this).attr('name') === 'qty[]' || $(this).attr('name') === 'price[]') {
                     var qty = parseFloat(row.find('input[name="qty[]"]').val()) || 0;
                     var price = parseFloat(row.find('input[name="price[]"]').val()) || 0;

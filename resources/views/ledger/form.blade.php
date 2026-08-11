@@ -17,7 +17,7 @@
                     <div class="box-body">
                         <div class="form-group">
                             <label>Customers</label>
-                            <select name="customer_id" class="form-control select" id="ledger_customer_id">
+                            <select name="customer_id" class="form-control select" id="ledger_customer_id" required>
                                 <option value="">-- Choose Customer --</option>
                                 @foreach($customers as $id => $name)
                                     <option value="{{ $id }}" {{ request('customer_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
@@ -28,7 +28,7 @@
 
                         <div class="form-group">
                             <label for="salesman_id">Sales Person</label>
-                            <select name="salesman_id" id="salesman_id" class="form-control select customer-select">
+                            <select name="salesman_id" id="salesman_id" class="form-control select customer-select" required>
                                 <option value="">Select Sales Person</option>
                                 @foreach($users as $id => $name)
                                     <option value="{{ $id }}">{{ $name }}</option>
