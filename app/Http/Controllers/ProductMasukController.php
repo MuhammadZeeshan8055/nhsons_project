@@ -26,7 +26,7 @@ class ProductMasukController extends Controller
      */
     public function index()
     {
-        $categories  = Category::orderBy('name', 'ASC')
+        $categories  = Category::ordered()
             ->get()
             ->pluck('name', 'id');
         $products = Product::orderBy('nama', 'ASC')

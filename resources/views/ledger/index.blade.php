@@ -243,11 +243,35 @@
             });
         });
 
-        $('#customer_id').on('change', function () {
+        $('#ledger-filter-form #customer_id').on('change', function () {
             window.location.href = buildFilterUrl({
                 customer_id: $(this).val() || null
             });
         });
+
+        function loadLedgerCustomerBalance(customerId) {
+            if (!customerId) {
+                $('#current_due').val('0.00');
+                updateLedgerRemaining();
+                return;
+            }
+
+            $.get("{{ url('ledgers-by-customer') }}/" + customerId, function (response) {
+                var due = parseFloat(response.total_due) || 0;
+                $('#current_due').val(due.toFixed(2));
+                updateLedgerRemaining();
+            });
+        }
+
+        function updateLedgerRemaining() {
+            var due = parseFloat($('#current_due').val()) || 0;
+            var paid = parseFloat($('#amount_paid').val()) || 0;
+            var remaining = due - paid;
+            if (remaining < 0) {
+                remaining = 0;
+            }
+            $('#ledger_remaining').val(remaining.toFixed(2));
+        }
 
         function addForm() {
             save_method = "add";
@@ -255,6 +279,22 @@
             $('#modal-form').modal('show');
             $('#modal-form form')[0].reset();
             $('.modal-title').text('Add Ledger');
+            resetLedgerPayment();
+
+            var filterCustomer = "{{ request('customer_id') }}";
+            var filterSalesperson = "{{ request('salesperson_id') }}";
+
+            if (filterCustomer) {
+                $('#ledger_customer_id').val(filterCustomer).trigger('change');
+            } else {
+                $('#current_due').val('0.00');
+                updateLedgerRemaining();
+            }
+            if (filterSalesperson) {
+                $('#salesman_id').val(filterSalesperson);
+            }
+
+            $('#transaction_date').val(new Date().toISOString().slice(0, 10));
         }
 
         function editForm(id) {
@@ -324,8 +364,110 @@
         }
 
         $(function() {
+            window.LEDGER_PAYMENT_OPTIONS = @json($paymentOptions ?? ['methods' => [], 'accounts' => []]);
+
+            function ledgerMethodNeedsAccount(methodId) {
+                return methodId === 'easypaisa' || methodId === 'jazzcash' || methodId === 'bank_account';
+            }
+
+            function toggleLedgerPaymentSection() {
+                updateLedgerRemaining();
+                var paid = parseFloat($('#amount_paid').val()) || 0;
+                if (paid > 0) {
+                    $('#ledger-payment-section').show();
+                } else {
+                    $('#ledger-payment-section').hide();
+                    resetLedgerPayment();
+                }
+            }
+
+            window.resetLedgerPayment = function () {
+                $('#payment_method, #payment_account').val('');
+                $('.ledger-pay-method').removeClass('btn-success').addClass('btn-default');
+                $('#ledger-pay-account').hide().empty().append('<option value="">-- Select account --</option>');
+                $('#ledger-pay-summary').text('');
+            };
+
+            function setLedgerPaymentMethod(methodId) {
+                $('#payment_method').val(methodId);
+                $('#payment_account').val('');
+                $('.ledger-pay-method').removeClass('btn-success').addClass('btn-default');
+                $('.ledger-pay-method[data-method="' + methodId + '"]').removeClass('btn-default').addClass('btn-success');
+
+                var $account = $('#ledger-pay-account');
+                $account.empty().append('<option value="">-- Select account --</option>');
+
+                if (ledgerMethodNeedsAccount(methodId)) {
+                    var accounts = (window.LEDGER_PAYMENT_OPTIONS.accounts || {})[methodId] || [];
+                    accounts.forEach(function (acc) {
+                        $account.append('<option value="' + acc.id + '">' + acc.label + (acc.sub ? ' · ' + acc.sub : '') + '</option>');
+                    });
+                    $account.show();
+                } else {
+                    $account.hide();
+                }
+                updateLedgerPaySummary();
+            }
+
+            function updateLedgerPaySummary() {
+                var method = $('#payment_method').val();
+                var accountId = $('#payment_account').val();
+                if (!method) {
+                    $('#ledger-pay-summary').text('');
+                    return;
+                }
+                var label = $('.ledger-pay-method[data-method="' + method + '"]').text();
+                if (ledgerMethodNeedsAccount(method) && accountId) {
+                    label += ' → ' + $('#ledger-pay-account option:selected').text();
+                }
+                $('#ledger-pay-summary').text('Selected: ' + label);
+            }
+
+            function validateLedgerPayment() {
+                var paid = parseFloat($('#amount_paid').val()) || 0;
+                var due = parseFloat($('#current_due').val()) || 0;
+
+                if (paid > due && due > 0) {
+                    swal('Amount paid', 'Amount paid cannot be more than current due.', 'warning');
+                    return false;
+                }
+
+                if (paid <= 0) {
+                    return true;
+                }
+                var method = $('#payment_method').val();
+                if (!method) {
+                    swal('Payment method', 'Please select how payment was received.', 'warning');
+                    return false;
+                }
+                if (ledgerMethodNeedsAccount(method) && !$('#payment_account').val()) {
+                    swal('Payment account', 'Please select the account that received the payment.', 'warning');
+                    return false;
+                }
+                return true;
+            }
+
+            $('#ledger_customer_id').on('change', function () {
+                loadLedgerCustomerBalance($(this).val());
+            });
+
+            $('#amount_paid').on('input', toggleLedgerPaymentSection);
+
+            $(document).on('click', '.ledger-pay-method', function () {
+                setLedgerPaymentMethod($(this).data('method'));
+            });
+
+            $('#ledger-pay-account').on('change', function () {
+                $('#payment_account').val($(this).val());
+                updateLedgerPaySummary();
+            });
+
             $('#modal-form form').validator().on('submit', function(e) {
                 if (!e.isDefaultPrevented()) {
+                    if (!validateLedgerPayment()) {
+                        return false;
+                    }
+
                     var id = $('#id').val();
                     if (save_method == 'add') url = "{{ url('ledger') }}";
                     else url = "{{ url('ledger') . '/' }}" + id;
@@ -349,13 +491,16 @@
                                 window.location.reload();
                             }, 1500);
                         },
-                        error: function(data) {
+                        error: function(xhr) {
+                            var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                                ? xhr.responseJSON.message
+                                : 'Something went wrong';
                             swal({
                                 title: 'Oops...',
-                                text: data.message,
+                                text: msg,
                                 type: 'error',
-                                timer: '1500'
-                            })
+                                timer: '2500'
+                            });
                         }
                     });
                     return false;

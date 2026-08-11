@@ -50,6 +50,7 @@
         }
         .pay-received-page .status-pending { background: #f39c12; color: #fff; }
         .pay-received-page .status-approved { background: #00a65a; color: #fff; }
+        .pay-received-page .status-ledger { background: #3c8dbc; color: #fff; }
         @media (max-width: 767px) {
             .pay-received-page .filter-group {
                 width: 100%;
@@ -68,7 +69,7 @@
                 <h3 class="box-title">Payment Received</h3>
                 <p class="help-block" style="margin:6px 0 0;">
                     Totals by Cash / EasyPaisa / JazzCash / Bank account.
-                    Showing <strong>pending + approved</strong> orders with Total Paid &gt; 0.
+                    Includes <strong>sale orders</strong> (pending + approved) and <strong>standalone ledger payments</strong> (no bill number) with amount paid &gt; 0.
                 </p>
             </div>
             <div class="box-body">
@@ -155,7 +156,7 @@
 
                 <hr>
 
-                <h4>Order details</h4>
+                <h4>Payment details</h4>
                 <div class="table-responsive">
                     <table class="table table-bordered table-hover table-striped">
                         <thead>
@@ -175,8 +176,14 @@
                                     <td>{{ $row['bill_number'] }}</td>
                                     <td>{{ $row['tanggal'] }}</td>
                                     <td>{{ $row['customer'] }}</td>
-                                    <td>{{ $row['salesperson'] }}</td>
-                                    <td>{{ $row['method_label'] }} → {{ $row['account_label'] }}</td>
+                                    <td>{{ $row['salesperson'] ?: '—' }}</td>
+                                    <td>
+                                        @if($row['method_label'] === 'Cash' && $row['account_label'] === 'Cash')
+                                            Cash
+                                        @else
+                                            {{ $row['method_label'] }} → {{ $row['account_label'] }}
+                                        @endif
+                                    </td>
                                     <td>
                                         <span class="status-pill status-{{ $row['status'] }}">{{ $row['status'] }}</span>
                                     </td>

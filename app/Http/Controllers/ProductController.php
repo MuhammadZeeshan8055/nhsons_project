@@ -22,7 +22,7 @@ class ProductController extends Controller
      */
     // public function index()
     // {
-    //     $category = Category::orderBy('name', 'ASC')
+    //     $category = Category::ordered()
     //         ->get()
     //         ->pluck('name', 'id');
     
@@ -39,7 +39,7 @@ class ProductController extends Controller
     public function index()
     {
         // Get categories for dropdown or listing
-        $category = Category::orderBy('name', 'ASC')->get()->pluck('name', 'id');
+        $category = Category::ordered()->get()->pluck('name', 'id');
     
         // Get all products with their category relation
         $products = Product::with('category')->get();
@@ -89,7 +89,7 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
-        $category = Category::orderBy('name','ASC')
+        $category = Category::ordered()
             ->get()
             ->pluck('name','id');
 
@@ -166,7 +166,7 @@ class ProductController extends Controller
      */
     public function edit($id)
     {
-        $category = Category::orderBy('name','ASC')
+        $category = Category::ordered()
             ->get()
             ->pluck('name','id');
         $product = Product::find($id);
@@ -182,7 +182,7 @@ class ProductController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $category = Category::orderBy('name','ASC')
+        $category = Category::ordered()
             ->get()
             ->pluck('name','id');
 

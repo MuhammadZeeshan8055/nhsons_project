@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Customer;
 use App\Helpers\LedgerHelper;
+use App\Helpers\PaymentHelper;
 use App\Ledger;
+use App\Payment;
 use App\User;
 use Illuminate\Http\Request;
 use PDF;
@@ -77,7 +79,7 @@ class LedgerController extends Controller
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
 
-        $query = Ledger::with('customer');
+        $query = Ledger::with(['customer', 'paymentAccount']);
 
         if (!empty($customerId)) {
             $query->where('customer_id', $customerId);
@@ -88,6 +90,7 @@ class LedgerController extends Controller
         LedgerHelper::applyDateFilter($query, $dateFrom, $dateTo);
 
         $ledgerEntries = $query->orderBy('transaction_date', 'asc')->get();
+        $paymentsById = Payment::all()->keyBy('id');
 
         // Running balance when a single customer is selected (scoped to filters above)
         if (!empty($customerId)) {
@@ -118,8 +121,17 @@ class LedgerController extends Controller
                 return '<span style="color: ' . ($ledger->running_balance > 0 ? '#dc3545' : '#28a745') . '">' .
                        number_format($ledger->running_balance, 2) . '</span>';
             })
-            ->addColumn('description', function ($ledger) {
-                return $ledger->description ? $ledger->description : '-';
+            ->addColumn('description', function ($ledger) use ($paymentsById) {
+                $text = $ledger->description ? $ledger->description : '-';
+                if ($ledger->amount_paid > 0 && $ledger->payment_method) {
+                    $paymentLabel = PaymentHelper::formatPaymentLabel(
+                        $ledger->payment_method,
+                        $ledger->payment_account,
+                        $paymentsById
+                    );
+                    $text .= '<br><small class="text-muted">' . e($paymentLabel) . '</small>';
+                }
+                return $text;
             })
             ->editColumn('transaction_date', function ($ledger) {
                 return date('Y-m-d', strtotime($ledger->transaction_date));
@@ -132,7 +144,7 @@ class LedgerController extends Controller
                 }
                 return $actions;
             })
-            ->rawColumns(['action', 'balance'])
+            ->rawColumns(['action', 'balance', 'description'])
             ->make(true);
     }
 
@@ -169,6 +181,8 @@ class LedgerController extends Controller
 
         $totalBalance = $this->calculateTotalBalance($request);
 
+        $paymentOptions = PaymentHelper::paymentOptions();
+
         $salespersonCustomerCount = 0;
         $sharedCustomerCount = 0;
         $selectedSalespersonName = null;
@@ -185,7 +199,8 @@ class LedgerController extends Controller
             'users',
             'salespersonCustomerCount',
             'sharedCustomerCount',
-            'selectedSalespersonName'
+            'selectedSalespersonName',
+            'paymentOptions'
         ));
     }
 
@@ -221,12 +236,31 @@ class LedgerController extends Controller
             'amount_paid' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:1000',
             'transaction_date' => 'required|date',
+            'payment_method' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
+            'payment_account' => 'nullable|integer',
         ]);
 
-        try {
-            $validatedData['salesman_id'] = $request->salesman_id ?? null;
+        $paymentResult = PaymentHelper::validateSinglePayment(
+            $request->input('payment_method'),
+            $request->input('payment_account'),
+            $validatedData['amount_paid']
+        );
 
-            Ledger::create($validatedData);
+        if (!empty($paymentResult['error'])) {
+            return response()->json(['message' => $paymentResult['error']], 422);
+        }
+
+        try {
+            Ledger::create([
+                'customer_id' => $validatedData['customer_id'],
+                'salesman_id' => $request->salesman_id ?? null,
+                'bill_amount' => $validatedData['bill_amount'],
+                'amount_paid' => $validatedData['amount_paid'],
+                'payment_method' => $paymentResult['payment_method'],
+                'payment_account' => $paymentResult['payment_account'],
+                'description' => $validatedData['description'] ?? null,
+                'transaction_date' => $validatedData['transaction_date'],
+            ]);
 
             return response()->json(['message' => 'Ledger created successfully']);
         } catch (\Exception $e) {

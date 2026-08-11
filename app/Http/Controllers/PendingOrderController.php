@@ -97,7 +97,7 @@ class PendingOrderController extends Controller
     {
         $this->abortUnlessAdmin();
 
-        $categories = Category::orderBy('name', 'ASC')->pluck('name', 'id');
+        $categories = Category::ordered()->pluck('name', 'id');
         $products = Product::orderBy('nama', 'ASC')->pluck('nama', 'id');
         $customers = Customer::orderBy('nama', 'ASC')->pluck('nama', 'id');
         $paymentOptions = $this->paymentOptions();
@@ -112,7 +112,7 @@ class PendingOrderController extends Controller
     {
         $this->abortUnlessStaffLike();
 
-        $categories = Category::orderBy('name', 'ASC')->pluck('name', 'id');
+        $categories = Category::ordered()->pluck('name', 'id');
         $products = Product::orderBy('nama', 'ASC')->pluck('nama', 'id');
         $customers = Customer::orderBy('nama', 'ASC')->pluck('nama', 'id');
         $paymentOptions = $this->paymentOptions();

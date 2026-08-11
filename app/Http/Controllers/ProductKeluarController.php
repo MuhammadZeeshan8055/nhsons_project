@@ -39,7 +39,7 @@ class ProductKeluarController extends Controller
     public function index()
     {
 
-        $categories  = Category::orderBy('name', 'ASC')
+        $categories  = Category::ordered()
         ->get()
         ->pluck('name', 'id');
         $products = Product::orderBy('nama','ASC')
@@ -371,7 +371,7 @@ class ProductKeluarController extends Controller
     
         return response()->json([
             'customer_id' => $id,
-            'total_due' => (int) ($totalDue ?? 0)
+            'total_due' => round((float) ($totalDue ?? 0), 2),
         ]);
     }    
 
@@ -491,7 +491,7 @@ class ProductKeluarController extends Controller
     public function SalespersonSalesTrack(){
       
 
-        $categories  = Category::orderBy('name', 'ASC')
+        $categories  = Category::ordered()
         ->get()
         ->pluck('name', 'id');
         $products = Product::orderBy('nama','ASC')
