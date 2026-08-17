@@ -162,6 +162,18 @@ class ReceiptHelper
     }
 
     /**
+     * Developer credit — edit once here.
+     * Used on receipt print, PDF, and WhatsApp share.
+     */
+    public static function developerCredit()
+    {
+        return [
+            'Software Developed by' => 'M Zeeshan',
+            'Contact' => '0318-5340505',
+        ];
+    }
+
+    /**
      * Plain text used for WhatsApp / share.
      * Edit the lines below to change the message format.
      */
@@ -197,6 +209,11 @@ class ReceiptHelper
 
         $lines[] = '';
         $lines[] = 'Thank you for shopping with NH & Sons!';
+        $lines[] = '';
+
+        foreach (self::developerCredit() as $label => $value) {
+            $lines[] = $label . ': ' . $value;
+        }
 
         return implode("\n", $lines);
     }

@@ -152,6 +152,13 @@
         }
 
         .footer-note { font-size: 10px; margin-top: 4px; line-height: 1.4; }
+        .dev-note {
+            font-size: 8px;
+            margin-top: 10px;
+            line-height: 1.4;
+            color: #333;
+            letter-spacing: 0.2px;
+        }
 
         @media print {
             @page { size: 80mm auto; margin: 0; }
@@ -279,6 +286,11 @@
     <div class="center">
         <div class="status-pill">{{ strtoupper($order->status) }}</div>
         <div class="footer-note">Thank you for shopping with us!</div>
+        <div class="dev-note">
+            @foreach(\App\Helpers\ReceiptHelper::developerCredit() as $label => $value)
+                {{ $label }}: <strong>{{ $value }}</strong>@if(!$loop->last)<br>@endif
+            @endforeach
+        </div>
     </div>
 </div>
 

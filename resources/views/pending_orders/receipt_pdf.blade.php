@@ -42,6 +42,13 @@
         .grand { font-size: 13px; font-weight: bold; }
         .pay { font-size: 10px; margin-top: 4px; }
         .thanks { text-align: center; font-size: 10px; margin-top: 8px; }
+        .dev-note {
+            text-align: center;
+            font-size: 8px;
+            margin-top: 10px;
+            line-height: 1.4;
+            color: #333;
+        }
     </style>
 </head>
 <body>
@@ -116,6 +123,11 @@
 <div class="thanks">
     Thank you for shopping with us!<br>
     NH &amp; Sons
+</div>
+<div class="dev-note">
+    @foreach(\App\Helpers\ReceiptHelper::developerCredit() as $label => $value)
+        {{ $label }}: <strong>{{ $value }}</strong>@if(!$loop->last)<br>@endif
+    @endforeach
 </div>
 </body>
 </html>
