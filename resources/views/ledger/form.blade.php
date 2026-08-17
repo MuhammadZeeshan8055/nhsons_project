@@ -1,5 +1,5 @@
-<div class="modal fade" id="modal-form" tabindex="1" role="dialog" aria-hidden="true" data-backdrop="static">
-    <div class="modal-dialog modal-lg">
+<div class="modal fade{{ !empty($isSalesperson) ? ' staff-ledger-modal' : '' }}" id="modal-form" tabindex="1" role="dialog" aria-hidden="true" data-backdrop="static">
+    <div class="modal-dialog{{ empty($isSalesperson) ? ' modal-lg' : '' }}">
         <div class="modal-content">
             <form id="form-item" method="post" class="form-horizontal" data-toggle="validator" enctype="multipart/form-data">
                 {{ csrf_field() }} {{ method_field('POST') }}
@@ -17,7 +17,8 @@
                     <div class="box-body">
                         <div class="form-group">
                             <label>Customers</label>
-                            <select name="customer_id" class="form-control select" id="ledger_customer_id" required>
+                            <select name="customer_id" class="form-control select" id="ledger_customer_id"
+                                    data-placeholder="Search customer name..." required>
                                 <option value="">-- Choose Customer --</option>
                                 @foreach($customers as $id => $name)
                                     <option value="{{ $id }}" {{ request('customer_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
@@ -26,36 +27,47 @@
                             <span class="help-block with-errors"></span>
                         </div>
 
-                        <div class="form-group">
+                        <div class="form-group{{ !empty($isSalesperson) ? ' staff-ledger-hidden' : '' }}">
                             <label for="salesman_id">Sales Person</label>
-                            <select name="salesman_id" id="salesman_id" class="form-control select customer-select" required>
-                                <option value="">Select Sales Person</option>
-                                @foreach($users as $id => $name)
-                                    <option value="{{ $id }}">{{ $name }}</option>
-                                @endforeach
-                            </select>
+                            @if(!empty($isSalesperson))
+                                <input type="hidden" name="salesman_id" id="salesman_id" value="{{ $lockedSalespersonId }}">
+                                <select class="form-control" disabled>
+                                    @foreach($users as $id => $name)
+                                        @if($id == $lockedSalespersonId)
+                                            <option value="{{ $id }}" selected>{{ $name }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                            @else
+                                <select name="salesman_id" id="salesman_id" class="form-control select customer-select" required>
+                                    <option value="">Select Sales Person</option>
+                                    @foreach($users as $id => $name)
+                                        <option value="{{ $id }}">{{ $name }}</option>
+                                    @endforeach
+                                </select>
+                            @endif
                         </div>
 
-                        <div class="row">
-                            <div class="col-md-4">
+                        <div class="row ledger-amount-row">
+                            <div class="col-xs-4 col-md-4">
                                 <div class="form-group">
                                     <label for="current_due">Current Due</label>
                                     <input type="text" class="form-control" id="current_due" readonly>
-                                    <span class="help-block text-muted">Outstanding balance now</span>
+                                    <span class="help-block text-muted staff-ledger-help">Outstanding balance now</span>
                                 </div>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-xs-4 col-md-4">
                                 <div class="form-group">
                                     <label for="amount_paid">Amount Paid</label>
-                                    <input type="text" class="form-control" id="amount_paid" name="amount_paid">
+                                    <input type="text" class="form-control" id="amount_paid" name="amount_paid" inputmode="decimal">
                                     <span class="help-block with-errors"></span>
                                 </div>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-xs-4 col-md-4">
                                 <div class="form-group">
                                     <label for="ledger_remaining">Remaining</label>
                                     <input type="text" class="form-control" id="ledger_remaining" readonly>
-                                    <span class="help-block text-muted">Due after this payment</span>
+                                    <span class="help-block text-muted staff-ledger-help">Due after this payment</span>
                                 </div>
                             </div>
                         </div>
@@ -65,7 +77,7 @@
                             <input type="hidden" name="payment_method" id="payment_method" value="">
                             <input type="hidden" name="payment_account" id="payment_account" value="">
 
-                            <div class="btn-group btn-group-justified" style="margin-bottom:8px;" id="ledger-pay-methods">
+                            <div class="btn-group btn-group-justified ledger-pay-methods" style="margin-bottom:8px;" id="ledger-pay-methods">
                                 @foreach(($paymentOptions['methods'] ?? []) as $method)
                                     <div class="btn-group">
                                         <button type="button" class="btn btn-default ledger-pay-method" data-method="{{ $method['id'] }}">
@@ -82,15 +94,23 @@
                         </div>
 
                         <div class="form-group">
-                            <label>Description</label>
+                            <label>Description <span class="text-muted staff-optional">(optional)</span></label>
                             <input type="text" class="form-control" id="description" name="description">
                             <span class="help-block with-errors"></span>
                         </div>
-                        <div class="form-group">
+                        <div class="form-group{{ !empty($isSalesperson) ? ' staff-ledger-hidden' : '' }}">
                             <label>Transaction Date</label>
-                            <input type="date" class="form-control" id="transaction_date" name="transaction_date">
-                            <span class="help-block with-errors"></span>
+                            @if(!empty($isSalesperson))
+                                <input type="date" class="form-control" id="transaction_date" name="transaction_date"
+                                       value="{{ $todayDate }}" min="{{ $todayDate }}" max="{{ $todayDate }}" required>
+                            @else
+                                <input type="date" class="form-control" id="transaction_date" name="transaction_date">
+                                <span class="help-block with-errors"></span>
+                            @endif
                         </div>
+                        @if(!empty($isSalesperson))
+                            <p class="staff-ledger-date-note">Date: <strong>{{ $todayDate }}</strong></p>
+                        @endif
                     </div>
                 </div>
 

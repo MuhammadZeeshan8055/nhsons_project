@@ -3,165 +3,392 @@
 @section('top')
     <!-- DataTables -->
     <link rel="stylesheet" href="{{ asset('assets/bower_components/datatables.net-bs/css/dataTables.bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/plugins/select2/select2.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/dist/css/alt/AdminLTE-select2.min.css') }}">
+    <style>
+        #modal-form .select2-container {
+            width: 100% !important;
+        }
+        #modal-form .select2-container .select2-selection--single {
+            border: 1px solid #d2d6de;
+            border-radius: 4px;
+            height: 34px;
+        }
+        #modal-form .select2-container--default .select2-selection--single .select2-selection__rendered {
+            line-height: 32px;
+            padding-left: 8px;
+        }
+        #modal-form .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 32px;
+        }
+        .select2-container--open {
+            z-index: 10050 !important;
+        }
+        .select2-dropdown {
+            z-index: 10051 !important;
+        }
+
+        /* Staff / Hafiz mobile-compact ledger UI only */
+        @if(!empty($isSalesperson))
+        .staff-ledger-page .box {
+            margin-bottom: 10px;
+        }
+        .staff-ledger-page .box-header {
+            padding: 10px 12px 6px;
+        }
+        .staff-ledger-page .box-body {
+            padding: 8px 12px 12px;
+        }
+        .staff-ledger-page .box-title {
+            font-size: 16px;
+        }
+        .staff-ledger-page .add-ledger-btn {
+            display: block;
+            width: 100%;
+            height: 46px;
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .staff-ledger-page .today-entries-title {
+            margin: 4px 0 0;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .staff-ledger-page .today-entry-card {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            background: #fff;
+        }
+        .staff-ledger-page .today-entry-card .entry-name {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+        .staff-ledger-page .today-entry-card .entry-meta {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 13px;
+            color: #444;
+        }
+        .staff-ledger-page .today-entry-card .entry-desc {
+            margin-top: 4px;
+            font-size: 12px;
+            color: #777;
+        }
+        .staff-ledger-page .today-table-wrap {
+            display: none;
+        }
+
+        .staff-ledger-modal .modal-dialog {
+            margin: 8px;
+            width: auto;
+            max-width: 100%;
+        }
+        .staff-ledger-modal .modal-header {
+            padding: 10px 12px;
+        }
+        .staff-ledger-modal .modal-title {
+            font-size: 16px;
+            margin: 0;
+        }
+        .staff-ledger-modal .modal-body {
+            padding: 8px 12px;
+            max-height: calc(100vh - 130px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .staff-ledger-modal .box-body {
+            padding: 0;
+        }
+        .staff-ledger-modal .form-horizontal .form-group {
+            margin-bottom: 8px;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+        .staff-ledger-modal .form-group > label {
+            margin-bottom: 2px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .staff-ledger-modal .form-control {
+            height: 40px;
+            font-size: 15px;
+            padding: 6px 10px;
+        }
+        .staff-ledger-modal .staff-ledger-hidden {
+            display: none !important;
+        }
+        .staff-ledger-modal .staff-ledger-help {
+            display: none;
+        }
+        .staff-ledger-modal .staff-optional {
+            font-weight: 400;
+            font-size: 11px;
+        }
+        .staff-ledger-modal .staff-ledger-date-note {
+            margin: 0 0 4px;
+            font-size: 12px;
+            color: #666;
+        }
+        .staff-ledger-modal .ledger-amount-row > [class*="col-"] {
+            padding-left: 4px;
+            padding-right: 4px;
+        }
+        .staff-ledger-modal .ledger-amount-row {
+            margin-left: -4px;
+            margin-right: -4px;
+        }
+        .staff-ledger-modal .ledger-amount-row .form-control {
+            font-size: 14px;
+            padding: 6px 6px;
+            text-align: center;
+        }
+        .staff-ledger-modal .ledger-pay-methods {
+            display: flex;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+        .staff-ledger-modal .ledger-pay-methods > .btn-group {
+            float: none;
+            display: block;
+            width: 50%;
+            margin: 0;
+        }
+        .staff-ledger-modal .ledger-pay-methods .btn {
+            height: 40px;
+            font-size: 13px;
+            border-radius: 0;
+            white-space: normal;
+        }
+        .staff-ledger-modal .modal-footer {
+            padding: 8px 12px;
+            text-align: right;
+        }
+        .staff-ledger-modal .modal-footer .btn {
+            min-width: 96px;
+            height: 40px;
+            font-size: 15px;
+        }
+        .staff-ledger-modal .select2-container .select2-selection--single {
+            height: 40px;
+        }
+        .staff-ledger-modal .select2-container--default .select2-selection--single .select2-selection__rendered {
+            line-height: 38px;
+            font-size: 15px;
+        }
+        .staff-ledger-modal .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 38px;
+        }
+        @endif
+    </style>
 @endsection
 
 @section('content')
-    <div class="box box-success">
-        <div class="row">
-            <div class="col-lg-4 col-xs-6"></div>
-            <div class="col-lg-4 col-xs-6">
-                <div class="small-box bg-maroon">
-                    <div class="inner">
-                        <h3 id="total-balance">
-                            {{ number_format($totalBalance, 2) }}
-                        </h3>
-                        <p>
+    <div class="box box-success{{ !empty($isSalesperson) ? ' staff-ledger-page' : '' }}">
+        @if(!empty($isSalesperson))
+            {{-- Staff / Hafiz: add only + today's own entries --}}
+            <div class="box-header">
+                <h3 class="box-title">Ledger</h3>
+            </div>
+
+            <div class="box-header">
+                <a onclick="addForm()" class="btn btn-success add-ledger-btn"><i class="fa fa-plus"></i> Add Ledger</a>
+            </div>
+
+            @if(($todayEntries ?? collect())->isNotEmpty())
+                <div class="box-header">
+                    <h4 class="box-title today-entries-title">Today's entries ({{ $todayDate }})</h4>
+                </div>
+                <div class="box-body">
+                    <div class="today-cards">
+                        @foreach($todayEntries as $entry)
                             @php
-                                $selectedCustomer = request('customer_id')
-                                    ? App\Customer::find(request('customer_id'))
-                                    : null;
+                                $payLabel = ($entry->amount_paid > 0 && $entry->payment_method)
+                                    ? \App\Helpers\PaymentHelper::formatPaymentLabel(
+                                        $entry->payment_method,
+                                        $entry->payment_account,
+                                        $entry->paymentAccount ? collect([$entry->payment_account => $entry->paymentAccount]) : null
+                                    )
+                                    : '';
                             @endphp
-                            @if($selectedCustomer && request('salesperson_id') && $selectedSalespersonName)
-                                {{ $selectedCustomer->nama }} — {{ $selectedSalespersonName }} bills due
-                            @elseif($selectedCustomer)
-                                {{ $selectedCustomer->nama }} Balance
-                            @elseif(request('salesperson_id') && $selectedSalespersonName)
-                                {{ $selectedSalespersonName }} — Market Cash (their bills only)
-                            @else
-                                Total Cash Running In Market
-                            @endif
-                        </p>
+                            <div class="today-entry-card">
+                                <div class="entry-name">{{ $entry->customer ? $entry->customer->nama : '-' }}</div>
+                                <div class="entry-meta">
+                                    <span>Paid: <strong>{{ number_format($entry->amount_paid, 2) }}</strong></span>
+                                    <span>{{ \Carbon\Carbon::parse($entry->transaction_date)->format('Y-m-d') }}</span>
+                                </div>
+                                @if($entry->description || $payLabel)
+                                    <div class="entry-desc">
+                                        {{ $entry->description ?: '' }}
+                                        @if($payLabel)
+                                            {{ $entry->description ? ' · ' : '' }}{{ $payLabel }}
+                                        @endif
+                                    </div>
+                                @endif
+                            </div>
+                        @endforeach
                     </div>
                 </div>
-            </div>
-            <div class="col-lg-4 col-xs-6"></div>
-        </div>
-
-        @if(request('salesperson_id'))
-        <div class="row" style="margin-bottom: 10px;">
-            <div class="col-md-10 col-md-offset-1">
-                <div class="alert alert-info" style="margin-bottom: 0;">
-                    <strong>{{ $selectedSalespersonName ?: 'Salesperson' }}:</strong>
-                    bill-wise view —
-                    {{ $salespersonCustomerCount }} customer(s) they sold to
-                    @if($sharedCustomerCount > 0)
-                        &nbsp;|&nbsp;
-                        <strong>{{ $sharedCustomerCount }}</strong> shared with others
-                        (only <em>this</em> salesperson’s bills are counted)
-                    @else
-                        &nbsp;|&nbsp; No shared customers.
-                    @endif
-                </div>
-            </div>
-        </div>
-        @endif
-
-        <div class="box-header">
-            <h3 class="box-title">List of Ledger</h3>
-        </div>
-
-        <form method="GET" action="{{ url()->current() }}" id="ledger-filter-form">
+            @endif
+        @else
+            {{-- Admin: full ledger UI --}}
             <div class="row">
-                <div class="col-md-3">
-                    <div class="box-header">
-                        <label class="control-label">Salesperson</label>
-                        <select name="salesperson_id" class="form-control select" id="salesperson_id">
-                            <option value="">-- All Salespersons --</option>
-                            @foreach($users as $id => $name)
-                                <option value="{{ $id }}" {{ request('salesperson_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-
-                <div class="col-md-3">
-                    <div class="box-header">
-                        <label class="control-label">Customer</label>
-                        <select name="customer_id" class="form-control select" id="customer_id">
-                            <option value="">-- Choose Customer --</option>
-                            @foreach($customers as $id => $name)
-                                <option value="{{ $id }}" {{ request('customer_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
-                            @endforeach
-                        </select>
-                        @if(request('salesperson_id') && $salespersonCustomerCount === 0)
-                            <span class="help-block text-muted">No customers found for this salesperson.</span>
-                        @elseif(request('salesperson_id'))
-                            <span class="help-block text-muted">Customers they sold to — list shows only their bills.</span>
-                        @endif
-                    </div>
-                </div>
-
-                @if(request('customer_id') || request('salesperson_id'))
-                <div class="col-md-2">
-                    <div class="box-header">
-                        <label class="control-label">Date From</label>
-                        <input type="date" name="date_from" class="form-control" id="date_from" value="{{ request('date_from') }}">
-                    </div>
-                </div>
-
-                <div class="col-md-2">
-                    <div class="box-header">
-                        <label class="control-label">Date To</label>
-                        <input type="date" name="date_to" class="form-control" id="date_to" value="{{ request('date_to') }}">
-                    </div>
-                </div>
-
-                <div class="col-md-2">
-                    <div class="box-header">
-                        <label class="control-label">&nbsp;</label>
-                        <div>
-                            <button type="submit" class="btn btn-primary">Filter</button>
-                            <a href="{{ url()->current() }}" class="btn btn-default">Clear</a>
+                <div class="col-lg-4 col-xs-6"></div>
+                <div class="col-lg-4 col-xs-6">
+                    <div class="small-box bg-maroon">
+                        <div class="inner">
+                            <h3 id="total-balance">
+                                {{ number_format($totalBalance, 2) }}
+                            </h3>
+                            <p>
+                                @php
+                                    $selectedCustomer = request('customer_id')
+                                        ? App\Customer::find(request('customer_id'))
+                                        : null;
+                                @endphp
+                                @if($selectedCustomer && request('salesperson_id') && $selectedSalespersonName)
+                                    {{ $selectedCustomer->nama }} — {{ $selectedSalespersonName }} bills due
+                                @elseif($selectedCustomer)
+                                    {{ $selectedCustomer->nama }} Balance
+                                @elseif(request('salesperson_id') && $selectedSalespersonName)
+                                    {{ $selectedSalespersonName }} — Market Cash (their bills only)
+                                @else
+                                    Total Cash Running In Market
+                                @endif
+                            </p>
                         </div>
                     </div>
                 </div>
+                <div class="col-lg-4 col-xs-6"></div>
+            </div>
+
+            @if(request('salesperson_id'))
+            <div class="row" style="margin-bottom: 10px;">
+                <div class="col-md-10 col-md-offset-1">
+                    <div class="alert alert-info" style="margin-bottom: 0;">
+                        <strong>{{ $selectedSalespersonName ?: 'Salesperson' }}:</strong>
+                        bill-wise view —
+                        {{ $salespersonCustomerCount }} customer(s) they sold to
+                        @if($sharedCustomerCount > 0)
+                            &nbsp;|&nbsp;
+                            <strong>{{ $sharedCustomerCount }}</strong> shared with others
+                            (only <em>this</em> salesperson’s bills are counted)
+                        @else
+                            &nbsp;|&nbsp; No shared customers.
+                        @endif
+                    </div>
+                </div>
+            </div>
+            @endif
+
+            <div class="box-header">
+                <h3 class="box-title">List of Ledger</h3>
+            </div>
+
+            <form method="GET" action="{{ url()->current() }}" id="ledger-filter-form">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="box-header">
+                            <label class="control-label">Salesperson</label>
+                            <select name="salesperson_id" class="form-control select" id="salesperson_id">
+                                <option value="">-- All Salespersons --</option>
+                                @foreach($users as $id => $name)
+                                    <option value="{{ $id }}" {{ request('salesperson_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <div class="box-header">
+                            <label class="control-label">Customer</label>
+                            <select name="customer_id" class="form-control select" id="customer_id">
+                                <option value="">-- Choose Customer --</option>
+                                @foreach(($filterCustomers ?? $customers) as $id => $name)
+                                    <option value="{{ $id }}" {{ request('customer_id') == $id ? 'selected' : '' }}>{{ $name }}</option>
+                                @endforeach
+                            </select>
+                            @if(request('salesperson_id') && $salespersonCustomerCount === 0)
+                                <span class="help-block text-muted">No customers found for this salesperson.</span>
+                            @elseif(request('salesperson_id'))
+                                <span class="help-block text-muted">Customers they sold to — list shows only their bills.</span>
+                            @endif
+                        </div>
+                    </div>
+
+                    @if(request('customer_id') || request('salesperson_id'))
+                    <div class="col-md-2">
+                        <div class="box-header">
+                            <label class="control-label">Date From</label>
+                            <input type="date" name="date_from" class="form-control" id="date_from" value="{{ request('date_from') }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <div class="box-header">
+                            <label class="control-label">Date To</label>
+                            <input type="date" name="date_to" class="form-control" id="date_to" value="{{ request('date_to') }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <div class="box-header">
+                            <label class="control-label">&nbsp;</label>
+                            <div>
+                                <button type="submit" class="btn btn-primary">Filter</button>
+                                <a href="{{ url()->current() }}" class="btn btn-default">Clear</a>
+                            </div>
+                        </div>
+                    </div>
+                    @endif
+                </div>
+            </form>
+
+            <div class="box-header">
+                <a onclick="addForm()" class="btn btn-success"><i class="fa fa-plus"></i> Add Ledger</a>
+
+                @if(request('customer_id'))
+                    <a href="{{ route('ledger.exportPDF', ['customer_id' => request('customer_id'), 'salesperson_id' => request('salesperson_id'), 'date_from' => request('date_from'), 'date_to' => request('date_to')]) }}"
+                       class="btn btn-danger" target="_blank">
+                        <i class="fa fa-file-pdf-o"></i> Export Customer PDF
+                    </a>
                 @endif
             </div>
-        </form>
 
-        @if(auth()->user()->role === 'admin')
-        <div class="box-header">
-            <a onclick="addForm()" class="btn btn-success"><i class="fa fa-plus"></i> Add Ledger</a>
-
-            @if(request('customer_id'))
-                <a href="{{ route('ledger.exportPDF', ['customer_id' => request('customer_id'), 'salesperson_id' => request('salesperson_id'), 'date_from' => request('date_from'), 'date_to' => request('date_to')]) }}"
-                   class="btn btn-danger" target="_blank">
-                    <i class="fa fa-file-pdf-o"></i> Export Customer PDF
-                </a>
-            @endif
-        </div>
+            <div class="box-body">
+                <table id="sales-table" class="table table-bordered table-hover table-striped">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Bill Number</th>
+                            <th>Bill Amount</th>
+                            <th>Amount Paid</th>
+                            <th>Balance</th>
+                            <th>Description</th>
+                            <th>Transaction Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tfoot>
+                        <tr>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
         @endif
-
-        <div class="box-body">
-            <table id="sales-table" class="table table-bordered table-hover table-striped">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Customer</th>
-                        <th>Bill Number</th>
-                        <th>Bill Amount</th>
-                        <th>Amount Paid</th>
-                        <th>Balance</th>
-                        <th>Description</th>
-                        <th>Transaction Date</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tfoot>
-                    <tr>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
     </div>
 
     @include('ledger.form')
@@ -171,8 +398,42 @@
     <script src=" {{ asset('assets/bower_components/datatables.net/js/jquery.dataTables.min.js') }} "></script>
     <script src="{{ asset('assets/bower_components/datatables.net-bs/js/dataTables.bootstrap.min.js') }} "></script>
     <script src="{{ asset('assets/validator/validator.min.js') }}"></script>
+    <script src="{{ asset('assets/plugins/select2/select2.full.min.js') }}"></script>
 
     <script type="text/javascript">
+        var isSalesperson = @json(!empty($isSalesperson));
+        var lockedSalespersonId = @json($lockedSalespersonId ?? null);
+        var todayDate = @json($todayDate ?? now()->toDateString());
+        var table = null;
+
+        function initLedgerSelect2($elements) {
+            var $targets = $elements && $elements.length
+                ? $elements
+                : $('#modal-form select.select');
+
+            $targets.each(function () {
+                var $el = $(this);
+                if ($el.prop('disabled')) {
+                    return;
+                }
+                if ($el.hasClass('select2-hidden-accessible')) {
+                    $el.off('.select2').select2('destroy');
+                }
+                $el.select2({
+                    width: '100%',
+                    allowClear: true,
+                    minimumResultsForSearch: 0,
+                    placeholder: $el.data('placeholder') || $el.find('option[value=""]').first().text() || 'Search...',
+                    dropdownParent: $('#modal-form')
+                });
+            });
+        }
+
+        // Bootstrap modal steals focus from Select2 search box — allow typing
+        if ($.fn.modal && $.fn.modal.Constructor) {
+            $.fn.modal.Constructor.prototype.enforceFocus = function () {};
+        }
+
         function buildFilterUrl(overrides) {
             var params = {};
             var salesperson = $('#salesperson_id').val();
@@ -199,55 +460,56 @@
             return "{{ url()->current() }}" + (qs ? '?' + qs : '');
         }
 
-        var table = $('#sales-table').DataTable({
-            processing: true,
-            serverSide: true,
-            ajax: {
-                url: "{{ route('api.ledger') }}",
-                data: function (d) {
-                    d.salesperson_id = $('#salesperson_id').val();
-                    d.customer_id = $('#customer_id').val();
-                    d.date_from = "{{ request('date_from') }}";
-                    d.date_to = "{{ request('date_to') }}";
-                }
-            },
-            columns: [
-                {
-                    data: null,
-                    name: 'id',
-                    render: function (data, type, row, meta) {
-                        return meta.row + 1;
+        if (!isSalesperson) {
+            table = $('#sales-table').DataTable({
+                processing: true,
+                serverSide: true,
+                ajax: {
+                    url: "{{ route('api.ledger') }}",
+                    data: function (d) {
+                        d.salesperson_id = $('#salesperson_id').val();
+                        d.customer_id = $('#customer_id').val();
+                        d.date_from = "{{ request('date_from') }}";
+                        d.date_to = "{{ request('date_to') }}";
                     }
                 },
-                { data: 'customer_name', name: 'customer_name' },
-                { data: 'bill_number', name: 'bill_number' },
-                { data: 'bill_amount', name: 'bill_amount' },
-                { data: 'amount_paid', name: 'amount_paid' },
-                { data: 'balance', name: 'balance' },
-                { data: 'description', name: 'description' },
-                { data: 'transaction_date', name: 'transaction_date' },
-                {
-                    data: 'action',
-                    name: 'action',
-                    orderable: false,
-                    searchable: false
-                }
-            ]
-        });
-
-        // Changing salesperson rebuilds customer list from server
-        $('#salesperson_id').on('change', function () {
-            window.location.href = buildFilterUrl({
-                salesperson_id: $(this).val() || null,
-                customer_id: null
+                columns: [
+                    {
+                        data: null,
+                        name: 'id',
+                        render: function (data, type, row, meta) {
+                            return meta.row + 1;
+                        }
+                    },
+                    { data: 'customer_name', name: 'customer_name' },
+                    { data: 'bill_number', name: 'bill_number' },
+                    { data: 'bill_amount', name: 'bill_amount' },
+                    { data: 'amount_paid', name: 'amount_paid' },
+                    { data: 'balance', name: 'balance' },
+                    { data: 'description', name: 'description' },
+                    { data: 'transaction_date', name: 'transaction_date' },
+                    {
+                        data: 'action',
+                        name: 'action',
+                        orderable: false,
+                        searchable: false
+                    }
+                ]
             });
-        });
 
-        $('#ledger-filter-form #customer_id').on('change', function () {
-            window.location.href = buildFilterUrl({
-                customer_id: $(this).val() || null
+            $('#salesperson_id').on('change', function () {
+                window.location.href = buildFilterUrl({
+                    salesperson_id: $(this).val() || null,
+                    customer_id: null
+                });
             });
-        });
+
+            $('#ledger-filter-form #customer_id').on('change', function () {
+                window.location.href = buildFilterUrl({
+                    customer_id: $(this).val() || null
+                });
+            });
+        }
 
         function loadLedgerCustomerBalance(customerId) {
             if (!customerId) {
@@ -281,6 +543,9 @@
             $('.modal-title').text('Add Ledger');
             resetLedgerPayment();
 
+            initLedgerSelect2($('#ledger_customer_id, #salesman_id.select'));
+            $('#ledger_customer_id').val(null).trigger('change');
+
             var filterCustomer = "{{ request('customer_id') }}";
             var filterSalesperson = "{{ request('salesperson_id') }}";
 
@@ -290,12 +555,23 @@
                 $('#current_due').val('0.00');
                 updateLedgerRemaining();
             }
-            if (filterSalesperson) {
-                $('#salesman_id').val(filterSalesperson);
-            }
 
-            $('#transaction_date').val(new Date().toISOString().slice(0, 10));
+            if (isSalesperson) {
+                $('#salesman_id').val(lockedSalespersonId);
+                $('#transaction_date').val(todayDate).attr({ min: todayDate, max: todayDate });
+            } else {
+                if (filterSalesperson) {
+                    $('#salesman_id').val(filterSalesperson).trigger('change');
+                }
+                $('#transaction_date').val(todayDate);
+            }
         }
+
+        $(document).on('change', '#transaction_date', function () {
+            if (isSalesperson) {
+                this.value = todayDate;
+            }
+        });
 
         function editForm(id) {
             save_method = 'edit';
@@ -340,7 +616,7 @@
                         '_token': csrf_token
                     },
                     success: function(data) {
-                        table.ajax.reload();
+                        if (table) table.ajax.reload();
                         swal({
                             title: 'Success!',
                             text: data.message,
@@ -351,10 +627,13 @@
                             window.location.reload();
                         }, 1500);
                     },
-                    error: function() {
+                    error: function(xhr) {
+                        var message = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'Unable to delete ledger';
                         swal({
                             title: 'Oops...',
-                            text: data.message,
+                            text: message,
                             type: 'error',
                             timer: '1500'
                         })
@@ -365,6 +644,7 @@
 
         $(function() {
             window.LEDGER_PAYMENT_OPTIONS = @json($paymentOptions ?? ['methods' => [], 'accounts' => []]);
+            initLedgerSelect2();
 
             function ledgerMethodNeedsAccount(methodId) {
                 return methodId === 'easypaisa' || methodId === 'jazzcash' || methodId === 'bank_account';
@@ -480,10 +760,10 @@
                         processData: false,
                         success: function(data) {
                             $('#modal-form').modal('hide');
-                            table.ajax.reload();
+                            if (table) table.ajax.reload();
                             swal({
                                 title: 'Success!',
-                                text: data.message,
+                                text: data.message || 'Ledger added',
                                 type: 'success',
                                 timer: '1500'
                             });

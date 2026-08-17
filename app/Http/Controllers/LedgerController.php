@@ -14,8 +14,22 @@ use Yajra\DataTables\DataTables;
 
 class LedgerController extends Controller
 {
+    private function isAdmin()
+    {
+        return auth()->check() && auth()->user()->role === 'admin';
+    }
+
+    private function isSalesperson()
+    {
+        return auth()->check() && in_array(auth()->user()->role, ['staff', 'hafiz'], true);
+    }
+
     public function exportPDF(Request $request)
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can export ledger PDF');
+        }
+
         $customerId = $request->query('customer_id');
         $salespersonId = $request->query('salesperson_id');
         $dateFrom = $request->query('date_from');
@@ -137,12 +151,12 @@ class LedgerController extends Controller
                 return date('Y-m-d', strtotime($ledger->transaction_date));
             })
             ->addColumn('action', function ($ledger) {
-                $actions = '';
-                if (auth()->user()->role === 'admin') {
-                    $actions .= '<a onclick="editForm(' . $ledger->id . ')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ';
-                    $actions .= '<a onclick="deleteData(' . $ledger->id . ')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
+                if (!$this->isAdmin()) {
+                    return '';
                 }
-                return $actions;
+
+                return '<a onclick="editForm(' . $ledger->id . ')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ' .
+                    '<a onclick="deleteData(' . $ledger->id . ')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
             })
             ->rawColumns(['action', 'balance', 'description'])
             ->make(true);
@@ -167,16 +181,24 @@ class LedgerController extends Controller
 
     public function index(Request $request)
     {
-        $salespersonId = $request->query('salesperson_id');
+        $isSalesperson = $this->isSalesperson();
+        $salespersonId = $isSalesperson ? null : $request->query('salesperson_id');
         $customerId = $request->query('customer_id');
 
         $users = User::orderBy('name', 'ASC')->pluck('name', 'id');
-        $customers = LedgerHelper::customersForFilter($salespersonId);
 
-        // If selected customer is not in salesperson's list, drop it
-        if (!empty($salespersonId) && !empty($customerId) && !isset($customers[$customerId])) {
-            $customerId = null;
-            $request->query->remove('customer_id');
+        // Staff/hafiz: all customers for add + filter. Admin: optional salesperson scope.
+        if ($isSalesperson) {
+            $customers = Customer::orderBy('nama', 'ASC')->pluck('nama', 'id');
+            $filterCustomers = $customers;
+        } else {
+            $customers = LedgerHelper::customersForFilter($salespersonId);
+            $filterCustomers = $customers;
+
+            if (!empty($salespersonId) && !empty($customerId) && !isset($customers[$customerId])) {
+                $customerId = null;
+                $request->query->remove('customer_id');
+            }
         }
 
         $totalBalance = $this->calculateTotalBalance($request);
@@ -193,14 +215,32 @@ class LedgerController extends Controller
             $selectedSalespersonName = optional(User::find($salespersonId))->name;
         }
 
+        $lockedSalespersonId = $isSalesperson ? auth()->id() : null;
+        $todayDate = now()->toDateString();
+
+        $todayEntries = collect();
+        if ($isSalesperson) {
+            $todayEntries = Ledger::with(['customer', 'paymentAccount'])
+                ->where('salesman_id', auth()->id())
+                ->whereDate('transaction_date', $todayDate)
+                ->orderBy('id', 'desc')
+                ->get();
+            $totalBalance = 0;
+        }
+
         return view('ledger.index', compact(
             'customers',
+            'filterCustomers',
             'totalBalance',
             'users',
             'salespersonCustomerCount',
             'sharedCustomerCount',
             'selectedSalespersonName',
-            'paymentOptions'
+            'paymentOptions',
+            'isSalesperson',
+            'lockedSalespersonId',
+            'todayDate',
+            'todayEntries'
         ));
     }
 
@@ -230,7 +270,18 @@ class LedgerController extends Controller
 
     public function store(Request $request)
     {
-        $validatedData = $request->validate([
+        $isSalesperson = $this->isSalesperson();
+        $today = now()->toDateString();
+
+        // Staff/hafiz: force own salesperson + today's date only
+        if ($isSalesperson) {
+            $request->merge([
+                'salesman_id' => auth()->id(),
+                'transaction_date' => $today,
+            ]);
+        }
+
+        $rules = [
             'customer_id' => 'required',
             'bill_amount' => 'required|numeric|min:0',
             'amount_paid' => 'required|numeric|min:0',
@@ -238,6 +289,15 @@ class LedgerController extends Controller
             'transaction_date' => 'required|date',
             'payment_method' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
             'payment_account' => 'nullable|integer',
+            'salesman_id' => 'required|integer|exists:users,id',
+        ];
+
+        if ($isSalesperson) {
+            $rules['transaction_date'] = 'required|date|in:' . $today;
+        }
+
+        $validatedData = $request->validate($rules, [
+            'transaction_date.in' => 'Only today\'s date is allowed for ledger entries.',
         ]);
 
         $paymentResult = PaymentHelper::validateSinglePayment(
@@ -253,7 +313,7 @@ class LedgerController extends Controller
         try {
             Ledger::create([
                 'customer_id' => $validatedData['customer_id'],
-                'salesman_id' => $request->salesman_id ?? null,
+                'salesman_id' => $validatedData['salesman_id'],
                 'bill_amount' => $validatedData['bill_amount'],
                 'amount_paid' => $validatedData['amount_paid'],
                 'payment_method' => $paymentResult['payment_method'],
@@ -262,7 +322,7 @@ class LedgerController extends Controller
                 'transaction_date' => $validatedData['transaction_date'],
             ]);
 
-            return response()->json(['message' => 'Ledger created successfully']);
+            return response()->json(['message' => 'Ledger added']);
         } catch (\Exception $e) {
             return response()->json(['message' => 'Error creating ledger'], 500);
         }
@@ -275,16 +335,24 @@ class LedgerController extends Controller
 
     public function edit($id)
     {
-        //
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can edit ledger');
+        }
     }
 
     public function update(Request $request, $id)
     {
-        //
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can update ledger');
+        }
     }
 
     public function destroy($id)
     {
+        if (!$this->isAdmin()) {
+            return abort(403, 'Only admin can delete ledger');
+        }
+
         Ledger::destroy($id);
 
         return response()->json([
