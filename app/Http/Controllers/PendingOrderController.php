@@ -209,50 +209,49 @@ class PendingOrderController extends Controller
     }
 
     /**
-     * Staff DataTables feed (own orders).
+     * Staff/hafiz: own orders for a date range (defaults to today).
      */
     public function apiMyPending(Request $request)
     {
         $this->abortUnlessStaffLike();
 
+        $from = $request->input('from_date', date('Y-m-d'));
+        $to = $request->input('to_date', date('Y-m-d'));
+
         $query = PendingOrder::with(['customer', 'user'])
             ->where('user_id', Auth::id())
+            ->whereDate('tanggal', '>=', $from)
+            ->whereDate('tanggal', '<=', $to)
             ->orderBy('id', 'desc');
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        return DataTables::of($query)
-            ->addColumn('customer_name', function ($order) {
-                return optional($order->customer)->nama;
-            })
-            ->addColumn('status_label', function ($order) {
-                $map = [
-                    'pending' => 'warning',
-                    'approved' => 'success',
-                    'rejected' => 'danger',
-                ];
-                $tone = isset($map[$order->status]) ? $map[$order->status] : 'default';
-                return '<span class="label label-' . $tone . '">' . ucfirst($order->status) . '</span>';
-            })
-            ->addColumn('action', function ($order) {
-                $html = '<a onclick="viewPending(' . $order->id . ')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a> ';
+        $canMutate = Auth::user()->role !== 'hafiz';
+        $statusMap = [
+            'pending' => 'warning',
+            'approved' => 'success',
+            'rejected' => 'danger',
+        ];
 
-                // Staff: edit only while pending.
-                // To allow staff to edit payment after approval later, also show Edit when status === 'approved'
-                // (and remove the admin-only check in updateApprovedPayment).
-                if ($order->status === 'pending') {
-                    if (Auth::user()->role !== 'hafiz') {
-                        $html .= '<a onclick="editPending(' . $order->id . ')" class="btn btn-warning btn-xs"><i class="fa fa-edit"></i> Edit</a> ';
-                        $html .= '<a onclick="cancelPending(' . $order->id . ')" class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> Cancel</a>';
-                    }
-                }
+        $data = $query->get()->map(function ($order) use ($canMutate, $statusMap) {
+            $tone = isset($statusMap[$order->status]) ? $statusMap[$order->status] : 'default';
 
-                return $html;
-            })
-            ->rawColumns(['action', 'status_label'])
-            ->make(true);
+            return [
+                'id' => $order->id,
+                'bill_number' => $order->bill_number,
+                'customer_name' => optional($order->customer)->nama,
+                'grand_total' => $order->grand_total,
+                'tanggal' => $order->tanggal,
+                'status' => $order->status,
+                'status_label' => '<span class="label label-' . $tone . '">' . ucfirst($order->status) . '</span>',
+                'can_edit' => $canMutate && $order->status === 'pending',
+                'can_cancel' => $canMutate && $order->status === 'pending',
+            ];
+        })->values();
+
+        return response()->json(['data' => $data]);
     }
 
     /**

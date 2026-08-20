@@ -1,7 +1,7 @@
 @extends('layouts.master')
 
 @section('top')
-    <link rel="stylesheet" href="{{ asset('assets/bower_components/datatables.net-bs/css/dataTables.bootstrap.min.css') }}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css">
     <link rel="stylesheet" href="{{ asset('assets/bower_components/bootstrap-datepicker/dist/css/bootstrap-datepicker.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/plugins/select2/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/dist/css/alt/AdminLTE-select2.min.css') }}">
@@ -19,6 +19,26 @@
         .staff-orders-page .help-block {
             margin: 0 0 8px;
             font-size: 13px;
+        }
+        .staff-orders-page .orders-filter {
+            margin-bottom: 12px;
+            max-width: 360px;
+        }
+        .staff-orders-page .orders-filter label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .staff-orders-page #orders-date-range {
+            cursor: pointer;
+            background: #fff;
+            height: 40px;
+        }
+        .staff-orders-page .orders-count {
+            margin: 0 0 12px;
+            font-size: 13px;
+            color: #666;
         }
         /* Hide wide table on phones; show cards instead */
         .staff-orders-page .orders-table-wrap {
@@ -161,6 +181,54 @@
                 display: none;
             }
         }
+        @media (max-width: 767px) {
+            .daterangepicker {
+                left: 8px !important;
+                right: 8px !important;
+                width: auto !important;
+                max-width: calc(100vw - 16px);
+                padding: 8px !important;
+            }
+            /* One month only — two stacked calendars cover the list */
+            .daterangepicker .drp-calendar.right {
+                display: none !important;
+            }
+            .daterangepicker .drp-calendar.left {
+                display: block !important;
+                max-width: 100%;
+                padding: 0 !important;
+            }
+            .daterangepicker .drp-calendar.left .calendar-table {
+                padding: 0;
+            }
+            .daterangepicker .drp-calendar.left .next,
+            .daterangepicker .drp-calendar.left .prev {
+                display: table-cell !important;
+                visibility: visible !important;
+            }
+            .daterangepicker th,
+            .daterangepicker td {
+                min-width: 34px;
+                width: 14.28%;
+                height: 34px;
+                line-height: 34px;
+                padding: 0;
+                font-size: 13px;
+            }
+            .daterangepicker .drp-selected {
+                display: none;
+            }
+            .daterangepicker .drp-buttons {
+                text-align: right;
+                padding: 6px 0 0;
+                margin: 0;
+                border-top: 1px solid #eee;
+            }
+            .daterangepicker .drp-buttons .btn {
+                margin-top: 6px;
+                padding: 4px 12px;
+            }
+        }
         /* Full-screen view modal on mobile */
         @media (max-width: 767px) {
             #view-pending-form .modal-dialog {
@@ -195,6 +263,15 @@
                 <p class="help-block">Orders you submit stay <strong>Pending</strong> until admin approves them.</p>
             </div>
             <div class="box-body">
+                <div class="orders-filter">
+                    <label for="orders-date-range">Date</label>
+                    <div class="input-group">
+                        <span class="input-group-addon"><i class="fa fa-calendar"></i></span>
+                        <input type="text" id="orders-date-range" class="form-control" readonly
+                               value="{{ date('m/d/Y') }} - {{ date('m/d/Y') }}">
+                    </div>
+                </div>
+                <p class="orders-count" id="orders-count">Today</p>
                 <div class="orders-cards" id="orders-cards">
                     <div class="orders-empty">Loading orders…</div>
                 </div>
@@ -222,14 +299,15 @@
 @endsection
 
 @section('bot')
-    <script src="{{ asset('assets/bower_components/datatables.net/js/jquery.dataTables.min.js') }}"></script>
-    <script src="{{ asset('assets/bower_components/datatables.net-bs/js/dataTables.bootstrap.min.js') }}"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
     <script src="{{ asset('assets/bower_components/bootstrap-datepicker/dist/js/bootstrap-datepicker.min.js') }}"></script>
     <script src="{{ asset('assets/plugins/select2/select2.full.min.js') }}"></script>
 
     <script>
         var save_method = 'add';
-        var table;
+        var ordersFromDate = '{{ date('Y-m-d') }}';
+        var ordersToDate = '{{ date('Y-m-d') }}';
         var categoryOptionsHtml = `@foreach($categories as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach`;
         var productOptionsHtml = `@foreach($products as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach`;
 
@@ -517,20 +595,20 @@
             updateTotalRemaining();
         }
 
+        function orderActionButtons(row, extraClass) {
+            extraClass = extraClass || '';
+            var actions = '<button type="button" class="btn btn-primary ' + extraClass + '" onclick="viewPending(' + row.id + ')"><i class="fa fa-eye"></i> View</button> ';
+            if (row.can_edit) {
+                actions += '<button type="button" class="btn btn-warning ' + extraClass + '" onclick="editPending(' + row.id + ')"><i class="fa fa-edit"></i> Edit</button> ';
+            }
+            if (row.can_cancel) {
+                actions += '<button type="button" class="btn btn-danger ' + extraClass + '" onclick="cancelPending(' + row.id + ')"><i class="fa fa-trash"></i> Cancel</button>';
+            }
+            return actions;
+        }
+
         function buildOrderCard(row) {
             var statusHtml = row.status_label || row.status || '';
-            var actions = '<button type="button" class="btn btn-primary" onclick="viewPending(' + row.id + ')"><i class="fa fa-eye"></i> View</button>';
-            if (row.status === 'pending' || (row.status_label && row.status_label.indexOf('Pending') !== -1)) {
-                // status from API is HTML label; check raw via presence of edit buttons in action HTML
-            }
-            var canEdit = row.action && row.action.indexOf('editPending') !== -1;
-            var canCancel = row.action && row.action.indexOf('cancelPending') !== -1;
-            if (canEdit) {
-                actions += '<button type="button" class="btn btn-warning" onclick="editPending(' + row.id + ')"><i class="fa fa-edit"></i> Edit</button>';
-            }
-            if (canCancel) {
-                actions += '<button type="button" class="btn btn-danger" onclick="cancelPending(' + row.id + ')"><i class="fa fa-trash"></i> Cancel</button>';
-            }
             return '<div class="order-card">' +
                 '<div class="order-card-top">' +
                     '<div class="order-card-bill">#' + (row.bill_number || '') + '</div>' +
@@ -541,29 +619,83 @@
                     '<div><strong>Total:</strong> PKR ' + (row.grand_total || '0') + '</div>' +
                     '<div><strong>Date:</strong> ' + (row.tanggal || '') + '</div>' +
                 '</div>' +
-                '<div class="order-card-actions">' + actions + '</div>' +
+                '<div class="order-card-actions">' + orderActionButtons(row) + '</div>' +
             '</div>';
         }
 
-        function renderOrderCards(json) {
-            var $wrap = $('#orders-cards');
+        function buildOrderRow(row, index) {
+            return '<tr>' +
+                '<td>' + (index + 1) + '</td>' +
+                '<td>' + (row.bill_number || '') + '</td>' +
+                '<td>' + (row.customer_name || '') + '</td>' +
+                '<td>' + (row.grand_total || '0') + '</td>' +
+                '<td>' + (row.tanggal || '') + '</td>' +
+                '<td>' + (row.status_label || '') + '</td>' +
+                '<td>' + orderActionButtons(row, 'btn-xs') + '</td>' +
+            '</tr>';
+        }
+
+        function parseYmd(s) {
+            var p = (s || '').split('-');
+            if (p.length !== 3) return new Date();
+            return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+        }
+
+        function formatShortDate(ymd) {
+            var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            var d = parseYmd(ymd);
+            return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+        }
+
+        function renderOrders(json) {
             var data = (json && json.data) ? json.data : [];
+            var countLabel = data.length + (data.length === 1 ? ' order' : ' orders');
+            var today = '{{ date('Y-m-d') }}';
+            if (ordersFromDate === ordersToDate) {
+                var dayLabel = ordersFromDate === today ? 'Today' : formatShortDate(ordersFromDate);
+                $('#orders-count').text(dayLabel + ' · ' + countLabel);
+            } else {
+                $('#orders-count').text(formatShortDate(ordersFromDate) + ' – ' + formatShortDate(ordersToDate) + ' · ' + countLabel);
+            }
+
+            var $wrap = $('#orders-cards');
+            var $tbody = $('#pending-orders-table tbody');
             if (!data.length) {
-                $wrap.html('<div class="orders-empty">No sale orders yet.<br>Tap “Add New Sale Order” to create one.</div>');
+                $wrap.html('<div class="orders-empty">No sale orders for this date.<br>Tap “Add New Sale Order” to create one.</div>');
+                $tbody.html('<tr><td colspan="7" class="text-center">No sale orders for this date.</td></tr>');
                 return;
             }
-            var html = '';
-            data.forEach(function (row) {
-                html += buildOrderCard(row);
+            var cards = '';
+            var rows = '';
+            data.forEach(function (row, i) {
+                cards += buildOrderCard(row);
+                rows += buildOrderRow(row, i);
             });
-            $wrap.html(html);
+            $wrap.html(cards);
+            $tbody.html(rows);
+        }
+
+        function loadOrders() {
+            $('#orders-cards').html('<div class="orders-empty">Loading orders…</div>');
+            $.get("{{ route('api.myPendingOrders') }}", {
+                from_date: ordersFromDate,
+                to_date: ordersToDate
+            }, function (json) {
+                renderOrders(json);
+            }).fail(function () {
+                $('#orders-cards').html('<div class="orders-empty">Could not load orders.</div>');
+            });
         }
 
         function reloadOrders() {
-            if (table) {
-                table.ajax.reload(null, false);
+            loadOrders();
+        }
+
+        function ensureLeftMonthNext($picker) {
+            var $last = $picker.find('.drp-calendar.left thead tr').first().children('th').last();
+            if ($last.length && !$last.hasClass('next')) {
+                $last.addClass('next available');
             }
-            // Cards are refreshed via DataTables xhr event
         }
 
         $(function () {
@@ -583,25 +715,43 @@
                 });
             });
 
-            table = $('#pending-orders-table').DataTable({
-                processing: true,
-                serverSide: true,
-                ajax: "{{ route('api.myPendingOrders') }}",
-                order: [[0, 'desc']],
-                columns: [
-                    { data: 'id', name: 'id' },
-                    { data: 'bill_number', name: 'bill_number' },
-                    { data: 'customer_name', name: 'customer_name' },
-                    { data: 'grand_total', name: 'grand_total' },
-                    { data: 'tanggal', name: 'tanggal' },
-                    { data: 'status_label', name: 'status', orderable: false, searchable: false },
-                    { data: 'action', name: 'action', orderable: false, searchable: false }
-                ]
-            });
+            if (typeof moment !== 'undefined' && $.fn.daterangepicker) {
+                $('#orders-date-range').daterangepicker({
+                    startDate: moment(ordersFromDate, 'YYYY-MM-DD'),
+                    endDate: moment(ordersToDate, 'YYYY-MM-DD'),
+                    autoApply: false,
+                    autoUpdateInput: true,
+                    alwaysShowCalendars: true,
+                    showDropdowns: false,
+                    linkedCalendars: false,
+                    opens: 'left',
+                    parentEl: 'body',
+                    locale: {
+                        format: 'MM/DD/YYYY',
+                        separator: ' - ',
+                        applyLabel: 'Apply',
+                        cancelLabel: 'Cancel'
+                    }
+                }, function (start, end) {
+                    ordersFromDate = start.format('YYYY-MM-DD');
+                    ordersToDate = end.format('YYYY-MM-DD');
+                    loadOrders();
+                });
 
-            $('#pending-orders-table').on('xhr.dt', function (e, settings, json) {
-                renderOrderCards(json);
-            });
+                // Phone view hides the right month, whose "next" arrow is the only
+                // forward control when calendars are linked. Keep arrows on the left month.
+                $('#orders-date-range').on('show.daterangepicker', function (ev, picker) {
+                    ensureLeftMonthNext(picker.container);
+                });
+                $(document).on('click', '.daterangepicker .prev, .daterangepicker .next', function () {
+                    var $picker = $(this).closest('.daterangepicker');
+                    setTimeout(function () {
+                        ensureLeftMonthNext($picker);
+                    }, 0);
+                });
+            }
+
+            loadOrders();
 
             $('#customer_id').change(function () {
                 var customerId = $(this).val();

@@ -217,15 +217,66 @@ class LedgerController extends Controller
 
         $lockedSalespersonId = $isSalesperson ? auth()->id() : null;
         $todayDate = now()->toDateString();
+        $dateFrom = $request->query('date_from');
+        $dateTo = $request->query('date_to');
+        $dateFiltered = !empty($dateFrom) || !empty($dateTo);
 
-        $todayEntries = collect();
+        // Received-amounts view defaults to today. Customer ledger stays unfiltered until dates are chosen.
+        if ($isSalesperson && empty($customerId) && !$dateFiltered) {
+            $dateFrom = $todayDate;
+            $dateTo = $todayDate;
+        }
+
+        if (!empty($dateFrom) && !empty($dateTo) && $dateFrom > $dateTo) {
+            $tmp = $dateFrom;
+            $dateFrom = $dateTo;
+            $dateTo = $tmp;
+        }
+
+        $ledgerEntries = collect();
+        $selectedCustomer = null;
         if ($isSalesperson) {
-            $todayEntries = Ledger::with(['customer', 'paymentAccount'])
-                ->where('salesman_id', auth()->id())
-                ->whereDate('transaction_date', $todayDate)
-                ->orderBy('id', 'desc')
-                ->get();
-            $totalBalance = 0;
+            if (!empty($customerId)) {
+                $selectedCustomer = Customer::find($customerId);
+                $query = Ledger::with(['customer', 'paymentAccount'])
+                    ->where('customer_id', $customerId)
+                    ->orderBy('transaction_date', 'asc')
+                    ->orderBy('id', 'asc');
+                $running = 0;
+                $allEntries = $query->get()->map(function ($entry) use (&$running) {
+                    $running += $entry->bill_amount - $entry->amount_paid;
+                    $entry->running_balance = $running;
+                    return $entry;
+                });
+                $totalBalance = $running;
+
+                if ($dateFiltered) {
+                    $ledgerEntries = $allEntries->filter(function ($entry) use ($dateFrom, $dateTo) {
+                        $d = date('Y-m-d', strtotime($entry->transaction_date));
+                        if (!empty($dateFrom) && $d < $dateFrom) {
+                            return false;
+                        }
+                        if (!empty($dateTo) && $d > $dateTo) {
+                            return false;
+                        }
+                        return true;
+                    })->values();
+                } else {
+                    $ledgerEntries = $allEntries;
+                }
+            } else {
+                // Date search: received amounts only (no sale-bill rows)
+                $query = Ledger::with(['customer', 'paymentAccount'])
+                    ->where('salesman_id', auth()->id())
+                    ->where('amount_paid', '>', 0)
+                    ->where(function ($q) {
+                        $q->whereNull('bill_number')->orWhere('bill_number', '');
+                    })
+                    ->orderBy('id', 'desc');
+                LedgerHelper::applyDateFilter($query, $dateFrom, $dateTo);
+                $ledgerEntries = $query->get();
+                $totalBalance = 0;
+            }
         }
 
         return view('ledger.index', compact(
@@ -240,7 +291,11 @@ class LedgerController extends Controller
             'isSalesperson',
             'lockedSalespersonId',
             'todayDate',
-            'todayEntries'
+            'dateFrom',
+            'dateTo',
+            'dateFiltered',
+            'ledgerEntries',
+            'selectedCustomer'
         ));
     }
 

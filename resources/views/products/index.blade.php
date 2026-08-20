@@ -91,7 +91,9 @@
                         <th>Cost Price</th>
                         @endif
                         <th>Qty.</th>
+                        @if(auth()->user()->role === 'admin')
                         <th>Total</th>
+                        @endif
                         <th>Category</th>
                         @if(auth()->user()->role === 'admin')
                         <th>Actions</th>
@@ -150,6 +152,7 @@
                     data: 'qty',
                     name: 'qty'
                 },
+                @if(auth()->user()->role === 'admin')
                 {
                     data: null,
                     name: 'total',
@@ -164,6 +167,7 @@
                         });
                     }
                 },
+                @endif
                 {
                     data: 'category_name',
                     name: 'category_name'

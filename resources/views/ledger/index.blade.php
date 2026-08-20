@@ -3,6 +3,9 @@
 @section('top')
     <!-- DataTables -->
     <link rel="stylesheet" href="{{ asset('assets/bower_components/datatables.net-bs/css/dataTables.bootstrap.min.css') }}">
+    @if(!empty($isSalesperson))
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css">
+    @endif
     <link rel="stylesheet" href="{{ asset('assets/plugins/select2/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/dist/css/alt/AdminLTE-select2.min.css') }}">
     <style>
@@ -53,6 +56,113 @@
             margin: 4px 0 0;
             font-size: 14px;
             font-weight: 600;
+        }
+        .staff-ledger-page .staff-ledger-filter {
+            margin: 0 0 10px;
+        }
+        .staff-ledger-page .staff-ledger-filter label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .staff-ledger-page #ledger-date-range {
+            cursor: pointer;
+            background: #fff;
+            height: 40px;
+        }
+        .staff-ledger-page #staff-date-clear {
+            height: 40px;
+            font-weight: 600;
+        }
+        .staff-ledger-page #staff-customer-filter {
+            width: 100%;
+        }
+        .staff-ledger-page .select2-container {
+            width: 100% !important;
+        }
+        .staff-ledger-page .select2-container .select2-selection--single {
+            height: 40px;
+            border: 1px solid #d2d6de;
+        }
+        .staff-ledger-page .select2-container--default .select2-selection--single .select2-selection__rendered {
+            line-height: 38px;
+            font-size: 15px;
+        }
+        .staff-ledger-page .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 38px;
+        }
+        .staff-ledger-page .staff-balance-box {
+            background: #d81b60;
+            color: #fff;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+        }
+        .staff-ledger-page .staff-balance-box h3 {
+            margin: 0 0 4px;
+            font-size: 22px;
+        }
+        .staff-ledger-page .staff-balance-box p {
+            margin: 0;
+            font-size: 13px;
+            opacity: .95;
+        }
+        .staff-ledger-page .today-entry-card .entry-meta span.due {
+            font-weight: 700;
+        }
+        .staff-ledger-page .empty-entries {
+            text-align: center;
+            padding: 20px 8px;
+            color: #888;
+            font-size: 14px;
+        }
+        @media (max-width: 767px) {
+            .daterangepicker {
+                left: 8px !important;
+                right: 8px !important;
+                width: auto !important;
+                max-width: calc(100vw - 16px);
+                padding: 8px !important;
+            }
+            .daterangepicker .drp-calendar.right {
+                display: none !important;
+            }
+            .daterangepicker .drp-calendar.left {
+                display: block !important;
+                max-width: 100%;
+                padding: 0 !important;
+            }
+            .daterangepicker .drp-calendar.left .calendar-table {
+                padding: 0;
+            }
+            .daterangepicker .drp-calendar.left .next,
+            .daterangepicker .drp-calendar.left .prev {
+                display: table-cell !important;
+                visibility: visible !important;
+            }
+            .daterangepicker th,
+            .daterangepicker td {
+                min-width: 34px;
+                width: 14.28%;
+                height: 34px;
+                line-height: 34px;
+                padding: 0;
+                font-size: 13px;
+            }
+            .daterangepicker .drp-selected {
+                display: none;
+            }
+            .daterangepicker .drp-buttons {
+                text-align: right;
+                padding: 6px 0 0;
+                margin: 0;
+                border-top: 1px solid #eee;
+            }
+            .daterangepicker .drp-buttons .btn {
+                margin-top: 6px;
+                padding: 4px 12px;
+            }
         }
         .staff-ledger-page .today-entry-card {
             border: 1px solid #e0e0e0;
@@ -198,41 +308,116 @@
                 <a onclick="addForm()" class="btn btn-success add-ledger-btn"><i class="fa fa-plus"></i> Add Ledger</a>
             </div>
 
-            @if(($todayEntries ?? collect())->isNotEmpty())
-                <div class="box-header">
-                    <h4 class="box-title today-entries-title">Today's entries ({{ $todayDate }})</h4>
-                </div>
-                <div class="box-body">
-                    <div class="today-cards">
-                        @foreach($todayEntries as $entry)
-                            @php
-                                $payLabel = ($entry->amount_paid > 0 && $entry->payment_method)
-                                    ? \App\Helpers\PaymentHelper::formatPaymentLabel(
-                                        $entry->payment_method,
-                                        $entry->payment_account,
-                                        $entry->paymentAccount ? collect([$entry->payment_account => $entry->paymentAccount]) : null
-                                    )
-                                    : '';
-                            @endphp
-                            <div class="today-entry-card">
-                                <div class="entry-name">{{ $entry->customer ? $entry->customer->nama : '-' }}</div>
-                                <div class="entry-meta">
-                                    <span>Paid: <strong>{{ number_format($entry->amount_paid, 2) }}</strong></span>
-                                    <span>{{ \Carbon\Carbon::parse($entry->transaction_date)->format('Y-m-d') }}</span>
-                                </div>
-                                @if($entry->description || $payLabel)
-                                    <div class="entry-desc">
-                                        {{ $entry->description ?: '' }}
-                                        @if($payLabel)
-                                            {{ $entry->description ? ' · ' : '' }}{{ $payLabel }}
-                                        @endif
-                                    </div>
-                                @endif
-                            </div>
+            <div class="box-body">
+                <div class="staff-ledger-filter">
+                    <label for="staff-customer-filter">Customer</label>
+                    <select id="staff-customer-filter" class="form-control">
+                        <option value="">-- Choose customer --</option>
+                        @foreach($customers as $id => $name)
+                            <option value="{{ $id }}" {{ (string) request('customer_id') === (string) $id ? 'selected' : '' }}>{{ $name }}</option>
                         @endforeach
+                    </select>
+                </div>
+
+                @php
+                    $pickerFrom = $dateFrom ?: $todayDate;
+                    $pickerTo = $dateTo ?: $todayDate;
+                @endphp
+                <div class="staff-ledger-filter">
+                    <label for="ledger-date-range">Date</label>
+                    <div class="input-group">
+                        <span class="input-group-addon"><i class="fa fa-calendar"></i></span>
+                        <input type="text" id="ledger-date-range" class="form-control" readonly
+                               value="{{ \Carbon\Carbon::parse($pickerFrom)->format('m/d/Y') }} - {{ \Carbon\Carbon::parse($pickerTo)->format('m/d/Y') }}">
+                        <span class="input-group-btn">
+                            <button type="button" id="staff-date-clear" class="btn btn-default">Clear</button>
+                        </span>
                     </div>
                 </div>
+            </div>
+
+            @if(!empty($selectedCustomer))
+            <div class="box-body">
+                <div class="staff-balance-box">
+                    <h3>{{ number_format($totalBalance, 2) }}</h3>
+                    <p>{{ $selectedCustomer->nama }} Balance</p>
+                </div>
+            </div>
             @endif
+
+            <div class="box-header">
+                <h4 class="box-title today-entries-title">
+                    @if(!empty($selectedCustomer))
+                        {{ $selectedCustomer->nama }} ledger
+                        @if(!empty($dateFiltered) && !empty($dateFrom) && !empty($dateTo))
+                            @if($dateFrom === $dateTo)
+                                ({{ $dateFrom }})
+                            @else
+                                ({{ $dateFrom }} to {{ $dateTo }})
+                            @endif
+                        @endif
+                    @elseif($dateFrom === $dateTo)
+                        {{ $dateFrom === $todayDate ? "Today's received amounts" : 'Received amounts' }} ({{ $dateFrom }})
+                    @else
+                        Received amounts ({{ $dateFrom }} to {{ $dateTo }})
+                    @endif
+                </h4>
+            </div>
+            <div class="box-body">
+                @forelse($ledgerEntries as $entry)
+                    @php
+                        $payLabel = ($entry->amount_paid > 0 && $entry->payment_method)
+                            ? \App\Helpers\PaymentHelper::formatPaymentLabel(
+                                $entry->payment_method,
+                                $entry->payment_account,
+                                $entry->paymentAccount ? collect([$entry->payment_account => $entry->paymentAccount]) : null
+                            )
+                            : '';
+                    @endphp
+                    <div class="today-entry-card">
+                        <div class="entry-name">
+                            @if(!empty($selectedCustomer))
+                                {{ \Carbon\Carbon::parse($entry->transaction_date)->format('Y-m-d') }}
+                                @if($entry->bill_number)
+                                    · {{ $entry->bill_number }}
+                                @endif
+                            @else
+                                {{ $entry->customer ? $entry->customer->nama : '-' }}
+                            @endif
+                        </div>
+                        <div class="entry-meta">
+                            @if(!empty($selectedCustomer))
+                                <span>Bill: <strong>{{ number_format($entry->bill_amount, 2) }}</strong></span>
+                                <span>Paid: <strong>{{ number_format($entry->amount_paid, 2) }}</strong></span>
+                                <span class="due" style="color: {{ ($entry->running_balance ?? 0) > 0 ? '#c23321' : '#00a65a' }}">
+                                    Bal: {{ number_format($entry->running_balance ?? 0, 2) }}
+                                </span>
+                            @else
+                                <span>Paid: <strong>{{ number_format($entry->amount_paid, 2) }}</strong></span>
+                                <span>{{ \Carbon\Carbon::parse($entry->transaction_date)->format('Y-m-d') }}</span>
+                            @endif
+                        </div>
+                        @if($entry->description || $payLabel)
+                            <div class="entry-desc">
+                                {{ $entry->description ?: '' }}
+                                @if($payLabel)
+                                    {{ $entry->description ? ' · ' : '' }}{{ $payLabel }}
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                @empty
+                    <div class="empty-entries">
+                        @if(!empty($selectedCustomer) && !empty($dateFiltered))
+                            No ledger entries for this customer in the selected dates.
+                        @elseif(!empty($selectedCustomer))
+                            No ledger entries for this customer.
+                        @else
+                            No received amounts for this date.
+                        @endif
+                    </div>
+                @endforelse
+            </div>
         @else
             {{-- Admin: full ledger UI --}}
             <div class="row">
@@ -395,6 +580,10 @@
 @endsection
 
 @section('bot')
+    @if(!empty($isSalesperson))
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
+    @endif
     <script src=" {{ asset('assets/bower_components/datatables.net/js/jquery.dataTables.min.js') }} "></script>
     <script src="{{ asset('assets/bower_components/datatables.net-bs/js/dataTables.bootstrap.min.js') }} "></script>
     <script src="{{ asset('assets/validator/validator.min.js') }}"></script>
@@ -508,6 +697,79 @@
                 window.location.href = buildFilterUrl({
                     customer_id: $(this).val() || null
                 });
+            });
+        }
+
+        function ensureLeftMonthNext($picker) {
+            var $last = $picker.find('.drp-calendar.left thead tr').first().children('th').last();
+            if ($last.length && !$last.hasClass('next')) {
+                $last.addClass('next available');
+            }
+        }
+
+        if (isSalesperson) {
+            $('#staff-customer-filter').select2({
+                width: '100%',
+                allowClear: true,
+                placeholder: 'Choose customer',
+                dropdownParent: $('body')
+            });
+            $('#staff-customer-filter').on('change', function () {
+                var id = $(this).val();
+                window.location.href = id
+                    ? "{{ url('ledger') }}?customer_id=" + id
+                    : "{{ url('ledger') }}";
+            });
+            $('#staff-date-clear').on('click', function () {
+                var customerId = $('#staff-customer-filter').val();
+                window.location.href = customerId
+                    ? "{{ url('ledger') }}?customer_id=" + customerId
+                    : "{{ url('ledger') }}";
+            });
+        }
+
+        if (isSalesperson && $('#ledger-date-range').length && typeof moment !== 'undefined' && $.fn.daterangepicker) {
+            var pickerDateFrom = @json($dateFrom ?: $todayDate);
+            var pickerDateTo = @json($dateTo ?: $todayDate);
+
+            $('#ledger-date-range').daterangepicker({
+                startDate: moment(pickerDateFrom, 'YYYY-MM-DD'),
+                endDate: moment(pickerDateTo, 'YYYY-MM-DD'),
+                autoApply: false,
+                autoUpdateInput: true,
+                alwaysShowCalendars: true,
+                showDropdowns: false,
+                linkedCalendars: false,
+                opens: 'left',
+                parentEl: 'body',
+                locale: {
+                    format: 'MM/DD/YYYY',
+                    separator: ' - ',
+                    applyLabel: 'Apply',
+                    cancelLabel: 'Cancel'
+                }
+            });
+
+            $('#ledger-date-range').on('apply.daterangepicker', function (ev, picker) {
+                var params = {
+                    date_from: picker.startDate.format('YYYY-MM-DD'),
+                    date_to: picker.endDate.format('YYYY-MM-DD')
+                };
+                var customerId = $('#staff-customer-filter').val();
+                if (customerId) {
+                    params.customer_id = customerId;
+                }
+                window.location.href = "{{ url()->current() }}?" + $.param(params);
+            });
+
+            $('#ledger-date-range').on('show.daterangepicker', function (ev, picker) {
+                ensureLeftMonthNext(picker.container);
+            });
+            $(document).on('click', '.daterangepicker .prev, .daterangepicker .next', function () {
+                var $picker = $(this).closest('.daterangepicker');
+                setTimeout(function () {
+                    ensureLeftMonthNext($picker);
+                }, 0);
             });
         }
 
