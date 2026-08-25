@@ -791,10 +791,16 @@
             var due = parseFloat($('#current_due').val()) || 0;
             var paid = parseFloat($('#amount_paid').val()) || 0;
             var remaining = due - paid;
-            if (remaining < 0) {
-                remaining = 0;
-            }
             $('#ledger_remaining').val(remaining.toFixed(2));
+
+            var $label = $('label[for="ledger_remaining"]');
+            if (remaining < 0) {
+                $label.text('Advance');
+                $('#ledger_remaining').css('color', '#00a65a');
+            } else {
+                $label.text('Remaining');
+                $('#ledger_remaining').css('color', remaining > 0 ? '#c23321' : '');
+            }
         }
 
         function addForm() {
@@ -969,10 +975,10 @@
                 var paid = parseFloat($('#amount_paid').val()) || 0;
                 var due = parseFloat($('#current_due').val()) || 0;
 
-                if (paid > due && due > 0) {
+                /* if (paid > due && due > 0) {
                     swal('Amount paid', 'Amount paid cannot be more than current due.', 'warning');
                     return false;
-                }
+                } */
 
                 if (paid <= 0) {
                     return true;
