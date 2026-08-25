@@ -89,10 +89,6 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
-        $category = Category::ordered()
-            ->get()
-            ->pluck('name','id');
-
         $this->validate($request , [
             'nama'          => 'required|string',
             'harga'         => 'required',
@@ -102,8 +98,7 @@ class ProductController extends Controller
             'category_id'   => 'required',
         ]);
 
-        $input = $request->all();
-        // $input['image'] = null;
+        $input = $request->only(['nama', 'harga', 'cost_price', 'qty', 'category_id']);
 
         // if ($request->hasFile('image')){
         //     $input['image'] = '/upload/products/'.str_slug($input['nama'], '-').'.'.$request->image->getClientOriginalExtension();
@@ -112,13 +107,10 @@ class ProductController extends Controller
 
         Product::create($input);
 
-        return view('products.index', compact('category'));
-
-        // return response()->json([
-        //     'success' => true,
-        //     'message' => 'Products Created'
-        // ]);
-
+        return response()->json([
+            'success' => true,
+            'message' => 'Products Created'
+        ]);
     }
     
     // public function exportProductAll()
