@@ -532,7 +532,8 @@ $(function() {
             type: 'GET',
             data: params,
             success: function(response) {
-                displaySalesData(response.data);
+                var hasOtherPayments = response.other_payments && response.other_payments.length > 0;
+                displaySalesData(response.data, hasOtherPayments);
             
                 if (response.due_amounts && response.due_amounts.length > 0) {
                     displayDueAmounts(response.due_amounts);
@@ -548,8 +549,7 @@ $(function() {
                     $('#receive-amounts-container').hide();
                 }
             
-                if (response.other_payments && response.other_payments.length > 0) {
-                    console.log(response.other_payments);
+                if (hasOtherPayments) {
                     displayOtherPayments(response.other_payments);
                 } else {
                     $('#other-payments-container').hide();
@@ -622,16 +622,23 @@ $(function() {
 
 
     // Display sales data using templates
-    function displaySalesData(salesData) {
+    function displaySalesData(salesData, hasOtherPayments) {
         var container = $('#sales-data-container');
         container.empty();
 
         if (!salesData || salesData.length === 0) {
+            if (hasOtherPayments) {
+                return;
+            }
             container.html('<div class="no-data"><i class="fa fa-info-circle fa-3x"></i><p style="margin-top:15px;">No sales data found for the selected criteria.</p></div>');
             return;
         }
 
         salesData.forEach(function(sp) {
+            var bills = sp.bills || [];
+            if (bills.length === 0 && !sp.has_other_payments) {
+                return;
+            }
             var spCard = createSalespersonCard(sp);
             container.append(spCard);
         });
@@ -673,14 +680,19 @@ $(function() {
         $card.find('.sp-total-profit').addClass(profitClass);
     
         var body = $card.find('.salesperson-body');
-    
-        sp.bills.forEach(function(bill) {
+        var bills = sp.bills || [];
+
+        if (bills.length === 0 && sp.has_other_payments) {
+            body.append('<div class="product-item" style="color:#666;">No sale orders but have the received amounts entry and are listed below</div>');
+        }
+
+        bills.forEach(function(bill) {
             var billWrapper = $('<div class="bill-flex-row"></div>');
     
             var billInfo = $('<div class="bill-info"></div>').text(bill.bill_number);
             var productsContainer = $('<div class="bill-products"></div>');
     
-            bill.items.forEach(function(item) {
+            (bill.items || []).forEach(function(item) {
                 var productItem = createProductItem(item);
                 productsContainer.append(productItem);
             });

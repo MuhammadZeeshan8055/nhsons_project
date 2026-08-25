@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Category;
 use App\Customer;
 use App\Helpers\BillNumberHelper;
+use App\Helpers\LedgerHelper;
 use App\Ledger;
 use App\User;
 use App\Exports\ExportProdukKeluar;
@@ -900,75 +901,113 @@ class ProductKeluarController extends Controller
         }
     
         // ====== FETCH OTHER PAYMENTS (NO BILL NUMBER) ======
+        // Independent of sale orders: a salesperson may only have ledger collections
+        // in the date range (no bills), and those must still appear on this page.
         try {
-            // Get all user IDs from sales data
-            $salesmanIds = $salesData->pluck('user_id')->unique()->toArray();
-            
-            if (!empty($salesmanIds)) {
-                $otherPaymentsData = Ledger::with('customer')
-                    ->whereNull('bill_number')
-                    ->whereIn('salesman_id', $salesmanIds)
-                    ->whereBetween('transaction_date', [$fromDate, $toDate])
-                    ->get();
-    
-                \Log::info('Other Payments Query Result Count: ' . $otherPaymentsData->count());
-    
-                if ($otherPaymentsData->isNotEmpty()) {
-                    // Create a map of user names for quick lookup
-                    $userNamesMap = [];
-                    foreach ($salesData as $sp) {
-                        $userNamesMap[$sp['user_id']] = $sp['user_name'];
-                    }
-    
-                    $otherPayments = $otherPaymentsData->groupBy('salesman_id')
-                        ->map(function ($salesmanLedgers) use ($userNamesMap) {
-                            $salesmanId = $salesmanLedgers->first()->salesman_id;
-                            $salesmanName = $userNamesMap[$salesmanId] ?? 'Unknown';
-    
-                            $payments = $salesmanLedgers->groupBy('customer_id')->map(function ($customerLedgers) {
-                                $customer = $customerLedgers->first()->customer;
-                                if (!$customer) return null;
-    
-                                $transactions = $customerLedgers->map(function ($ledger) {
-                                    return [
-                                        'transaction_date' => $ledger->transaction_date,
-                                        'amount_paid'      => $ledger->amount_paid,
-                                        'description'      => $ledger->description ?? null,
-                                        'payment_method'   => $ledger->payment_method ?? null
-                                    ];
-                                })->values();
-    
-                                $totalAmount = $customerLedgers->sum('amount_paid');
-    
+            $otherPaymentsQuery = Ledger::with(['customer', 'salesman'])
+                ->where('amount_paid', '>', 0)
+                ->where(function ($q) {
+                    $q->whereNull('bill_number')->orWhere('bill_number', '');
+                });
+
+            LedgerHelper::applyDateFilter($otherPaymentsQuery, $fromDate, $toDate);
+
+            if ($request->has('salesperson') && !empty($request->salesperson)) {
+                $otherPaymentsQuery->where('salesman_id', $request->salesperson);
+            } else {
+                $otherPaymentsQuery->whereNotNull('salesman_id');
+            }
+
+            $otherPaymentsData = $otherPaymentsQuery->get();
+
+            if ($otherPaymentsData->isNotEmpty()) {
+                $userNamesMap = [];
+                foreach ($salesData as $sp) {
+                    $userNamesMap[$sp['user_id']] = $sp['user_name'];
+                }
+
+                $missingNameIds = $otherPaymentsData->pluck('salesman_id')
+                    ->unique()
+                    ->filter(function ($id) use ($userNamesMap) {
+                        return !empty($id) && !isset($userNamesMap[$id]);
+                    });
+
+                if ($missingNameIds->isNotEmpty()) {
+                    $userNamesMap += User::whereIn('id', $missingNameIds)
+                        ->pluck('name', 'id')
+                        ->toArray();
+                }
+
+                $otherPayments = $otherPaymentsData->groupBy('salesman_id')
+                    ->map(function ($salesmanLedgers) use ($userNamesMap) {
+                        $first = $salesmanLedgers->first();
+                        $salesmanId = $first->salesman_id;
+                        $salesmanName = $userNamesMap[$salesmanId]
+                            ?? optional($first->salesman)->name
+                            ?? 'Unknown';
+
+                        $payments = $salesmanLedgers->groupBy('customer_id')->map(function ($customerLedgers) {
+                            $customer = $customerLedgers->first()->customer;
+                            if (!$customer) return null;
+
+                            $transactions = $customerLedgers->map(function ($ledger) {
                                 return [
-                                    'customer_id'   => $customer->id,
-                                    'customer_name' => $customer->nama,
-                                    'transactions'  => $transactions,
-                                    'total_amount'  => $totalAmount
+                                    'transaction_date' => $ledger->transaction_date,
+                                    'amount_paid'      => $ledger->amount_paid,
+                                    'description'      => $ledger->description ?? null,
+                                    'payment_method'   => $ledger->payment_method ?? null
                                 ];
-                            })
-                            ->filter(function ($payment) {
-                                return $payment !== null;
-                            })
-                            ->values();
-    
-                            if ($payments->isEmpty()) return null;
-    
-                            $totalPayments = $payments->sum('total_amount');
-    
+                            })->values();
+
+                            $totalAmount = $customerLedgers->sum('amount_paid');
+
                             return [
-                                'salesman_id'    => $salesmanId,
-                                'salesman_name'  => $salesmanName,
-                                'customers'      => $payments ?? null,
-                                'total_payments' => $totalPayments
+                                'customer_id'   => $customer->id,
+                                'customer_name' => $customer->nama,
+                                'transactions'  => $transactions,
+                                'total_amount'  => $totalAmount
                             ];
                         })
-                        ->filter(function ($salesman) {
-                            return $salesman !== null && $salesman['total_payments'] > 0;
+                        ->filter(function ($payment) {
+                            return $payment !== null;
                         })
                         ->values();
-                    
-                    \Log::info('Other Payments Processed: ' . $otherPayments->count());
+
+                        if ($payments->isEmpty()) return null;
+
+                        $totalPayments = $payments->sum('total_amount');
+
+                        return [
+                            'salesman_id'    => $salesmanId,
+                            'salesman_name'  => $salesmanName,
+                            'customers'      => $payments ?? null,
+                            'total_payments' => $totalPayments
+                        ];
+                    })
+                    ->filter(function ($salesman) {
+                        return $salesman !== null && $salesman['total_payments'] > 0;
+                    })
+                    ->values();
+
+                // Show a card only when the salesperson has ledger collections but no bills.
+                // People with neither sale orders nor ledger entries stay hidden.
+                $existingUserIds = $salesData->pluck('user_id')->map(function ($id) {
+                    return (int) $id;
+                })->all();
+
+                foreach ($otherPayments as $group) {
+                    $sid = (int) $group['salesman_id'];
+                    if ($sid && !in_array($sid, $existingUserIds, true)) {
+                        $salesData->push([
+                            'user_id'            => $sid,
+                            'user_name'          => $group['salesman_name'],
+                            'bills'              => [],
+                            'total_sales'        => 0,
+                            'total_profit'       => 0,
+                            'has_other_payments' => true,
+                        ]);
+                        $existingUserIds[] = $sid;
+                    }
                 }
             }
         } catch (\Exception $e) {
