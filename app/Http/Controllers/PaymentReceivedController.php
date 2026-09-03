@@ -6,6 +6,7 @@ use App\Helpers\PaymentHelper;
 use App\Ledger;
 use App\Payment;
 use App\PendingOrder;
+use App\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +26,7 @@ class PaymentReceivedController extends Controller
 
         $period = $request->input('period', 'today');
         $method = $request->input('method', '');
+        $salespersonId = $request->input('salesperson_id', '');
         $from = $request->input('from');
         $to = $request->input('to');
 
@@ -38,17 +40,27 @@ class PaymentReceivedController extends Controller
             ->orderBy('tanggal', 'desc')
             ->orderBy('id', 'desc');
 
+        if ($salespersonId !== '' && $salespersonId !== null) {
+            $query->where('user_id', $salespersonId);
+        }
+
         $orders = $query->get();
 
         // Standalone ledger payments only — entries with a bill_number are already
         // counted via sale orders (pending/approved) and would duplicate totals.
-        $ledgerEntries = Ledger::with(['customer', 'salesman'])
+        $ledgerQuery = Ledger::with(['customer', 'salesman'])
             ->where('amount_paid', '>', 0)
             ->where(function ($q) {
                 $q->whereNull('bill_number')->orWhere('bill_number', '');
             })
             ->whereDate('transaction_date', '>=', $dateFrom)
-            ->whereDate('transaction_date', '<=', $dateTo)
+            ->whereDate('transaction_date', '<=', $dateTo);
+
+        if ($salespersonId !== '' && $salespersonId !== null) {
+            $ledgerQuery->where('salesman_id', $salespersonId);
+        }
+
+        $ledgerEntries = $ledgerQuery
             ->orderBy('transaction_date', 'desc')
             ->orderBy('id', 'desc')
             ->get();
@@ -197,6 +209,11 @@ class PaymentReceivedController extends Controller
             'bank_account' => 'Bank Account',
         ];
 
+        $salespersons = User::orderBy('name', 'ASC')->pluck('name', 'id');
+        $selectedSalespersonName = ($salespersonId !== '' && $salespersonId !== null)
+            ? ($salespersons[$salespersonId] ?? optional(User::find($salespersonId))->name)
+            : null;
+
         return view('payments.received', compact(
             'summary',
             'details',
@@ -204,6 +221,9 @@ class PaymentReceivedController extends Controller
             'period',
             'method',
             'methods',
+            'salespersonId',
+            'salespersons',
+            'selectedSalespersonName',
             'dateFrom',
             'dateTo'
         ));

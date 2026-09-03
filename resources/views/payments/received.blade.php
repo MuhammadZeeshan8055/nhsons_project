@@ -13,6 +13,9 @@
         .pay-received-page .filter-group {
             min-width: 140px;
         }
+        .pay-received-page .filter-group.filter-salesperson {
+            min-width: 200px;
+        }
         .pay-received-page .filter-group label {
             display: block;
             font-size: 12px;
@@ -67,10 +70,11 @@
         <div class="box box-success">
             <div class="box-header with-border">
                 <h3 class="box-title">Payment Received</h3>
-                <p class="help-block" style="margin:6px 0 0;">
+                <!-- <p class="help-block" style="margin:6px 0 0;">
                     Totals by Cash / EasyPaisa / JazzCash / Bank account.
                     Includes <strong>sale orders</strong> (pending + approved) and <strong>standalone ledger payments</strong> (no bill number) with amount paid &gt; 0.
-                </p>
+                    Choose a salesperson to see only their linked cash and account amounts.
+                </p> -->
             </div>
             <div class="box-body">
                 <form method="get" action="{{ route('payment-received.index') }}" id="payment-received-form">
@@ -104,6 +108,16 @@
                             </select>
                         </div>
 
+                        <div class="filter-group filter-salesperson">
+                            <label>Salesperson</label>
+                            <select name="salesperson_id" id="salesperson_id" class="form-control">
+                                <option value="">All salespersons</option>
+                                @foreach($salespersons as $id => $name)
+                                    <option value="{{ $id }}" {{ (string)$salespersonId === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
                         <div class="filter-group">
                             <label>&nbsp;</label>
                             <button type="submit" class="btn btn-primary" id="apply-custom">Apply</button>
@@ -116,9 +130,17 @@
                     @if($dateFrom !== $dateTo)
                         to <strong>{{ $dateTo }}</strong>
                     @endif
+                    @if($selectedSalespersonName)
+                        · Salesperson: <strong>{{ $selectedSalespersonName }}</strong>
+                    @endif
                 </p>
 
-                <h4 style="margin-top:0;">Summary by account</h4>
+                <h4 style="margin-top:0;">
+                    Summary by account
+                    @if($selectedSalespersonName)
+                        <small style="font-weight:400;color:#666;">for {{ $selectedSalespersonName }}</small>
+                    @endif
+                </h4>
                 <div class="table-responsive">
                     <table class="table table-bordered table-striped">
                         <thead>
@@ -139,7 +161,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="empty-msg">No payments found for this date range.</td>
+                                    <td colspan="4" class="empty-msg">No payments found for this filter.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -156,7 +178,12 @@
 
                 <hr>
 
-                <h4>Payment details</h4>
+                <h4>
+                    Payment details
+                    @if($selectedSalespersonName)
+                        <small style="font-weight:400;color:#666;">for {{ $selectedSalespersonName }}</small>
+                    @endif
+                </h4>
                 <div class="table-responsive">
                     <table class="table table-bordered table-hover table-striped">
                         <thead>
@@ -234,8 +261,7 @@
                 }
             });
 
-            $('#method').on('change', function () {
-                // Keep current period when only method changes
+            $('#method, #salesperson_id').on('change', function () {
                 $('#payment-received-form').submit();
             });
         });
