@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\AccountLedger;
+use App\Helpers\AccountLedgerHelper;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class AccountLedgerController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    /** List all accounts + optional history for one account. */
+    public function index(Request $request)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(401, 'Unauthorized');
+        }
+
+        $accounts = AccountLedgerHelper::accountList();
+        $selectedKey = $request->input('account', 'cash');
+
+        $paymentId = ($selectedKey === 'cash' || $selectedKey === '')
+            ? null
+            : (int) $selectedKey;
+
+        $selected = null;
+        foreach ($accounts as $account) {
+            if ((string) $account['key'] === (string) $selectedKey) {
+                $selected = $account;
+                break;
+            }
+        }
+        if (!$selected) {
+            $selected = $accounts[0];
+            $paymentId = null;
+            $selectedKey = 'cash';
+        }
+
+        $history = AccountLedger::forAccount($paymentId)
+            ->orderBy('transaction_date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        return view('account_ledgers.index', compact(
+            'accounts',
+            'selected',
+            'selectedKey',
+            'paymentId',
+            'history'
+        ));
+    }
+
+    /** Set starting balance (once). */
+    public function opening(Request $request)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(401, 'Unauthorized');
+        }
+
+        $request->validate([
+            'account' => 'required|string',
+            'amount' => 'required|numeric|min:0',
+            'transaction_date' => 'required|date',
+        ]);
+
+        $paymentId = $this->paymentIdFromKey($request->input('account'));
+        $result = AccountLedgerHelper::setOpening(
+            $paymentId,
+            $request->input('amount'),
+            $request->input('transaction_date')
+        );
+
+        if (!empty($result['error'])) {
+            return redirect()
+                ->route('account-ledgers.index', ['account' => $request->input('account')])
+                ->with('error', $result['error']);
+        }
+
+        return redirect()
+            ->route('account-ledgers.index', ['account' => $request->input('account')])
+            ->with('success', 'Starting balance saved.');
+    }
+
+    /** Money out / transfer to someone. */
+    public function out(Request $request)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(401, 'Unauthorized');
+        }
+
+        $request->validate([
+            'account' => 'required|string',
+            'amount' => 'required|numeric|min:0.01',
+            'to_whom' => 'required|string|max:150',
+            'transaction_date' => 'required|date',
+            'description' => 'nullable|string|max:255',
+        ]);
+
+        $paymentId = $this->paymentIdFromKey($request->input('account'));
+
+        AccountLedgerHelper::addOut(
+            $paymentId,
+            $request->input('amount'),
+            $request->input('to_whom'),
+            $request->input('transaction_date'),
+            $request->input('description')
+        );
+
+        return redirect()
+            ->route('account-ledgers.index', ['account' => $request->input('account')])
+            ->with('success', 'Payment out saved.');
+    }
+
+    /** Optional manual money in. */
+    public function in(Request $request)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(401, 'Unauthorized');
+        }
+
+        $request->validate([
+            'account' => 'required|string',
+            'amount' => 'required|numeric|min:0.01',
+            'transaction_date' => 'required|date',
+            'description' => 'nullable|string|max:255',
+        ]);
+
+        $paymentId = $this->paymentIdFromKey($request->input('account'));
+
+        AccountLedgerHelper::addIn(
+            $paymentId,
+            $request->input('amount'),
+            $request->input('transaction_date'),
+            $request->input('description')
+        );
+
+        return redirect()
+            ->route('account-ledgers.index', ['account' => $request->input('account')])
+            ->with('success', 'Payment in saved.');
+    }
+
+    protected function paymentIdFromKey($key)
+    {
+        if ($key === 'cash' || $key === '' || $key === null) {
+            return null;
+        }
+        return (int) $key;
+    }
+}

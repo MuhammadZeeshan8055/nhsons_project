@@ -123,6 +123,12 @@ Route::group(['middleware' => 'auth'], function () {
     // Admin: payment received by account
     Route::get('payment-received', 'PaymentReceivedController@index')->name('payment-received.index');
 
+    // Admin: account cash book (opening + in/out history)
+    Route::get('account-ledgers', 'AccountLedgerController@index')->name('account-ledgers.index');
+    Route::post('account-ledgers/opening', 'AccountLedgerController@opening')->name('account-ledgers.opening');
+    Route::post('account-ledgers/out', 'AccountLedgerController@out')->name('account-ledgers.out');
+    Route::post('account-ledgers/in', 'AccountLedgerController@in')->name('account-ledgers.in');
+
     // Admin: manage payment options (EasyPaisa / JazzCash / Bank)
     Route::get('payments', 'PaymentController@index')->name('payments.index');
     Route::get('api/payments', 'PaymentController@apiPayments')->name('api.payments');

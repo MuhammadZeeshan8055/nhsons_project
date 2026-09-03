@@ -72,6 +72,7 @@
                         </a>
                     </li>
                     <li><a href="{{ route('payment-received.index') }}"><i class="fa fa-money"></i> <span>Payment Received</span></a></li>
+                    <li><a href="{{ route('account-ledgers.index') }}"><i class="fa fa-university"></i> <span>Account Balances</span></a></li>
                     <li><a href="{{ route('payments.index') }}"><i class="fa fa-credit-card"></i> <span>Payment Options</span></a></li>
                     <li><a href="{{ url('/track_product_sale') }}"><i class="fa fa-minus"></i> <span>Track Product Sale</span></a></li>
                     @if(auth()->check() && auth()->user()->email == 'usman.shani@nhsons.com')

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Customer;
+use App\Helpers\AccountLedgerHelper;
 use App\Helpers\LedgerHelper;
 use App\Helpers\PaymentHelper;
 use App\Ledger;
@@ -366,7 +367,7 @@ class LedgerController extends Controller
         }
 
         try {
-            Ledger::create([
+            $ledger = Ledger::create([
                 'customer_id' => $validatedData['customer_id'],
                 'salesman_id' => $validatedData['salesman_id'],
                 'bill_amount' => $validatedData['bill_amount'],
@@ -376,6 +377,8 @@ class LedgerController extends Controller
                 'description' => $validatedData['description'] ?? null,
                 'transaction_date' => $validatedData['transaction_date'],
             ]);
+
+            AccountLedgerHelper::syncFromLedger($ledger);
 
             return response()->json(['message' => 'Ledger added']);
         } catch (\Exception $e) {
@@ -408,7 +411,15 @@ class LedgerController extends Controller
             return abort(403, 'Only admin can delete ledger');
         }
 
-        Ledger::destroy($id);
+        $ledger = Ledger::find($id);
+        if ($ledger) {
+            $paymentId = AccountLedgerHelper::resolvePaymentId($ledger->payment_method, $ledger->payment_account);
+            \App\AccountLedger::where('source', 'ledger')->where('source_id', $ledger->id)->delete();
+            Ledger::destroy($id);
+            if ($paymentId !== false) {
+                AccountLedgerHelper::rebuild($paymentId);
+            }
+        }
 
         return response()->json([
             'success' => true,

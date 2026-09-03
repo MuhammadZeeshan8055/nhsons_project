@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Category;
 use App\Customer;
+use App\Helpers\AccountLedgerHelper;
 use App\Helpers\ReceiptHelper;
 use App\Ledger;
 use App\Payment;
@@ -470,6 +471,7 @@ class PendingOrderController extends Controller
             }
 
             $this->syncPaymentSplits($order, $paymentSplits);
+            AccountLedgerHelper::syncFromPendingOrder($order);
 
             DB::commit();
         } catch (\Exception $e) {
@@ -610,6 +612,7 @@ class PendingOrderController extends Controller
             }
 
             $this->syncPaymentSplits($order, $paymentSplits);
+            AccountLedgerHelper::syncFromPendingOrder($order);
 
             DB::commit();
         } catch (\Exception $e) {
@@ -668,6 +671,8 @@ class PendingOrderController extends Controller
             Ledger::where('bill_number', $order->bill_number)->update([
                 'amount_paid' => $totalPaid,
             ]);
+
+            AccountLedgerHelper::syncFromPendingOrder($order);
 
             DB::commit();
         } catch (\Exception $e) {
@@ -758,6 +763,9 @@ class PendingOrderController extends Controller
                 'approved_at' => now(),
                 'grand_total' => $grandTotal,
             ]);
+
+            // Keep account cash book in sync (no double count if already posted on save)
+            AccountLedgerHelper::syncFromPendingOrder($order->fresh('paymentSplits'));
 
             DB::commit();
         } catch (\Exception $e) {
