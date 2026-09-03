@@ -299,6 +299,61 @@
         {
             display: none !important;
         }
+
+        .payment-summary-section {
+            margin-top: 12px;
+            page-break-inside: avoid;
+            border: 1px solid #000;
+        }
+
+        .payment-summary-header {
+            background: #eee !important;
+            color: #000 !important;
+            border-bottom: 1px solid #000;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            font-size: 12px;
+            padding: 4px 8px;
+        }
+
+        .payment-summary-accounts {
+            gap: 6px;
+            padding: 8px;
+        }
+
+        .ps-account-card {
+            border: 1px solid #999;
+            background: #fff !important;
+            padding: 4px 8px;
+            min-width: 110px;
+        }
+
+        .ps-account-card .ps-method,
+        .ps-account-card .ps-account-name {
+            color: #000 !important;
+            font-size: 11px;
+        }
+
+        .ps-account-card .ps-amount {
+            color: #000 !important;
+            font-size: 12px;
+        }
+
+        .payment-summary-footer {
+            border-top: 1px solid #000;
+            background: #f5f5f5 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            font-size: 11px;
+            padding: 4px 8px;
+            color: #000 !important;
+        }
+
+        .payment-summary-footer .ps-footer-cash,
+        .payment-summary-footer .ps-footer-online,
+        .payment-summary-footer .ps-footer-total {
+            color: #000 !important;
+        }
     }
     .other-payments-section {
     background: white;
@@ -327,6 +382,94 @@
 
 .other-payment-block:last-child {
     border-bottom: none;
+}
+
+.payment-summary-section {
+    background: white;
+    border: 1px solid #ddd;
+    font-size: 12px;
+    line-height: 1.4;
+    margin-top: 20px;
+    width: 100%;
+}
+
+.payment-summary-header {
+    background: #555;
+    color: white;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: bold;
+    border-bottom: 1px solid #444;
+}
+
+.payment-summary-accounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px;
+}
+
+.ps-account-card {
+    flex: 0 0 auto;
+    min-width: 130px;
+    border: 1px solid #ddd;
+    background: #fff;
+    padding: 6px 10px;
+}
+
+.ps-account-card .ps-method {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #666;
+    margin-bottom: 1px;
+}
+
+.ps-account-card .ps-account-name {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 4px;
+    word-break: break-word;
+}
+
+.ps-account-card .ps-amount {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: #222;
+}
+
+.ps-account-card .ps-count {
+    display: none;
+}
+
+.payment-summary-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 6px 10px;
+    border-top: 1px solid #ddd;
+    background: #f9f9f9;
+    font-size: 12px;
+    font-weight: 700;
+    color: #333;
+}
+
+.payment-summary-footer .ps-footer-cash,
+.payment-summary-footer .ps-footer-online,
+.payment-summary-footer .ps-footer-total {
+    color: #333;
+}
+
+@media (max-width: 767px) {
+    .ps-account-card {
+        flex: 1 1 calc(50% - 8px);
+        min-width: 0;
+    }
 }
 </style>
 
@@ -427,6 +570,17 @@
                 
             </div>
 
+            <!-- Cash / Online summary for the filtered day or range -->
+            <div class="payment-summary-section" id="payment-summary-container" style="display:none;">
+                <div class="payment-summary-header">Cash &amp; Online Received</div>
+                <div class="payment-summary-accounts" id="payment-summary-list"></div>
+                <div class="payment-summary-footer">
+                    <span class="ps-footer-cash">Cash: <span id="ps-cash-total">PKR 0.00</span></span>
+                    <span class="ps-footer-online">Online: <span id="ps-online-total">PKR 0.00</span></span>
+                    <span class="ps-footer-total">Total: <span id="ps-grand-total">PKR 0.00</span></span>
+                </div>
+            </div>
+
             
         </div>
     </div>
@@ -511,6 +665,7 @@ $(function() {
     function loadSalesData() {
         $('#sales-data-container').html('<div class="loading-spinner"><i class="fa fa-spinner fa-spin fa-3x"></i><p style="margin-top:20px;font-size:16px;">Loading sales data...</p></div>');
         $('#due-amounts-container').hide();
+        $('#payment-summary-container').hide();
 
         var params = {};
         
@@ -553,6 +708,12 @@ $(function() {
                     displayOtherPayments(response.other_payments);
                 } else {
                     $('#other-payments-container').hide();
+                }
+
+                if (response.payment_summary && response.payment_summary.grand_total > 0) {
+                    displayPaymentSummary(response.payment_summary);
+                } else {
+                    $('#payment-summary-container').hide();
                 }
             },
 
@@ -617,6 +778,32 @@ $(function() {
         });
         $('#other-total').text('Total Payment: PKR ' + formatNumber(totalOther));
 
+    }
+
+    function displayPaymentSummary(summary) {
+        var container = $('#payment-summary-list');
+        container.empty();
+
+        if (!summary || !summary.rows || summary.rows.length === 0 || !(summary.grand_total > 0)) {
+            $('#payment-summary-container').hide();
+            return;
+        }
+
+        $('#ps-cash-total').text('PKR ' + formatNumber(summary.cash_total || 0));
+        $('#ps-online-total').text('PKR ' + formatNumber(summary.online_total || 0));
+        $('#ps-grand-total').text('PKR ' + formatNumber(summary.grand_total || 0));
+
+        summary.rows.forEach(function(row) {
+            var accountName = row.is_cash ? 'Cash' : (row.account_label || 'Account');
+
+            var card = $('<div class="ps-account-card"></div>');
+            card.append($('<span class="ps-method"></span>').text(row.method_label || ''));
+            card.append($('<span class="ps-account-name"></span>').text(accountName));
+            card.append($('<span class="ps-amount"></span>').text('PKR ' + formatNumber(row.total)));
+            container.append(card);
+        });
+
+        $('#payment-summary-container').show();
     }
 
 

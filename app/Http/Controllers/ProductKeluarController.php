@@ -6,7 +6,10 @@ use App\Category;
 use App\Customer;
 use App\Helpers\BillNumberHelper;
 use App\Helpers\LedgerHelper;
+use App\Helpers\PaymentHelper;
 use App\Ledger;
+use App\Payment;
+use App\PendingOrder;
 use App\User;
 use App\Exports\ExportProdukKeluar;
 use App\Product;
@@ -1013,12 +1016,150 @@ class ProductKeluarController extends Controller
         } catch (\Exception $e) {
             \Log::error('Error fetching other payments: ' . $e->getMessage());
         }
+
+        // ====== CASH / ONLINE PAYMENT SUMMARY (same sources as Payment Received) ======
+        $paymentSummary = [
+            'rows' => [],
+            'cash_total' => 0,
+            'online_total' => 0,
+            'grand_total' => 0,
+        ];
+
+        try {
+            $summaryMap = [];
+            $paymentsById = Payment::all()->keyBy('id');
+            $methodLabels = PaymentHelper::methodLabels();
+            $salespersonFilter = ($request->has('salesperson') && !empty($request->salesperson))
+                ? $request->salesperson
+                : null;
+
+            $addToSummary = function ($paymentMethod, $accountId, $amount) use (&$summaryMap, $paymentsById, $methodLabels) {
+                $amount = (float) $amount;
+                if ($amount <= 0) {
+                    return;
+                }
+
+                $paymentMethod = $paymentMethod ?: 'cash';
+                $groupKey = $paymentMethod === 'cash'
+                    ? 'cash'
+                    : $paymentMethod . ':' . ($accountId ?: 'none');
+
+                $accountLabel = 'Cash';
+                if ($paymentMethod !== 'cash') {
+                    $payment = $accountId && isset($paymentsById[$accountId])
+                        ? $paymentsById[$accountId]
+                        : null;
+                    $accountLabel = $payment
+                        ? $payment->displayLabel()
+                        : ('Account #' . ($accountId ?: '—'));
+                }
+
+                $methodLabel = isset($methodLabels[$paymentMethod])
+                    ? $methodLabels[$paymentMethod]
+                    : ucfirst(str_replace('_', ' ', $paymentMethod));
+
+                if (!isset($summaryMap[$groupKey])) {
+                    $summaryMap[$groupKey] = [
+                        'method' => $paymentMethod,
+                        'method_label' => $methodLabel,
+                        'account_label' => $accountLabel,
+                        'is_cash' => $paymentMethod === 'cash',
+                        'count' => 0,
+                        'total' => 0,
+                    ];
+                }
+
+                $summaryMap[$groupKey]['count']++;
+                $summaryMap[$groupKey]['total'] += $amount;
+            };
+
+            // Sale-order payments (pending + approved) in the filtered date range
+            $orderQuery = PendingOrder::with('paymentSplits')
+                ->where('total_paid', '>', 0)
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('tanggal', '>=', $fromDate)
+                ->whereDate('tanggal', '<=', $toDate);
+
+            if ($salespersonFilter) {
+                $orderQuery->where('user_id', $salespersonFilter);
+            }
+
+            foreach ($orderQuery->get() as $order) {
+                $splits = $order->paymentSplits;
+                if ($splits->isEmpty() && $order->payment_method) {
+                    $splits = collect([(object) [
+                        'payment_method' => $order->payment_method,
+                        'payment_account' => $order->payment_account,
+                        'amount' => $order->total_paid,
+                    ]]);
+                }
+
+                foreach ($splits as $split) {
+                    $addToSummary(
+                        $split->payment_method,
+                        $split->payment_account,
+                        $split->amount
+                    );
+                }
+            }
+
+            // Standalone ledger collections (no bill) — reuse same date/salesperson scope
+            $ledgerSummaryQuery = Ledger::query()
+                ->where('amount_paid', '>', 0)
+                ->where(function ($q) {
+                    $q->whereNull('bill_number')->orWhere('bill_number', '');
+                });
+
+            LedgerHelper::applyDateFilter($ledgerSummaryQuery, $fromDate, $toDate);
+
+            if ($salespersonFilter) {
+                $ledgerSummaryQuery->where('salesman_id', $salespersonFilter);
+            } else {
+                $ledgerSummaryQuery->whereNotNull('salesman_id');
+            }
+
+            foreach ($ledgerSummaryQuery->get() as $ledger) {
+                $addToSummary(
+                    $ledger->payment_method,
+                    $ledger->payment_account,
+                    $ledger->amount_paid
+                );
+            }
+
+            $rows = array_values($summaryMap);
+            usort($rows, function ($a, $b) {
+                if ($a['method'] === $b['method']) {
+                    return strcmp($a['account_label'], $b['account_label']);
+                }
+                return strcmp($a['method'], $b['method']);
+            });
+
+            $cashTotal = 0;
+            $onlineTotal = 0;
+            foreach ($rows as $row) {
+                if (!empty($row['is_cash'])) {
+                    $cashTotal += $row['total'];
+                } else {
+                    $onlineTotal += $row['total'];
+                }
+            }
+
+            $paymentSummary = [
+                'rows' => $rows,
+                'cash_total' => $cashTotal,
+                'online_total' => $onlineTotal,
+                'grand_total' => $cashTotal + $onlineTotal,
+            ];
+        } catch (\Exception $e) {
+            \Log::error('Error building payment summary: ' . $e->getMessage());
+        }
     
         return response()->json([
             'data' => $salesData,
             'due_amounts' => $dueAmounts,
             'receive_amounts' => $receiveAmounts,
-            'other_payments' => $otherPayments
+            'other_payments' => $otherPayments,
+            'payment_summary' => $paymentSummary,
         ]);
     }
 
