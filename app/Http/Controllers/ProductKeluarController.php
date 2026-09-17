@@ -511,8 +511,9 @@ class ProductKeluarController extends Controller
             ->pluck('name','id');
 
         $invoice_data = Product_Keluar::all();
+        $canViewProfit = auth()->check() && auth()->user()->email === 'usman.shani@nhsons.com';
         
-        return view('product_keluar.salesperson_sales_track', compact('categories', 'products','customers','users', 'invoice_data'));
+        return view('product_keluar.salesperson_sales_track', compact('categories', 'products','customers','users', 'invoice_data', 'canViewProfit'));
     
     }
    
@@ -723,6 +724,7 @@ class ProductKeluarController extends Controller
     public function apiTrackSales(Request $request)
     {
         $query = Product_Keluar::with(['product', 'customer', 'user']);
+        $canViewProfit = auth()->check() && auth()->user()->email === 'usman.shani@nhsons.com';
     
         // Handle salesperson filtering
         if ($request->has('salesperson') && !empty($request->salesperson)) {
@@ -758,18 +760,21 @@ class ProductKeluarController extends Controller
         // Get all products and group by user (salesperson) then by bill_number
         $salesData = $query->get()
             ->groupBy('user_id')
-            ->map(function ($userGroup) {
+            ->map(function ($userGroup) use ($canViewProfit) {
                 $user = $userGroup->first()->user;
                 
-                $bills = $userGroup->groupBy('bill_number')->map(function ($billGroup) {
+                $bills = $userGroup->groupBy('bill_number')->map(function ($billGroup) use ($canViewProfit) {
                     $billInfo = [
                         'bill_number'  => $billGroup->first()->bill_number,
                         'customer_name'=> $billGroup->first()->customer->nama,
                         'date'         => $billGroup->first()->tanggal,
                         'items'        => [],
                         'bill_total'   => 0,
-                        'bill_profit'  => 0
                     ];
+
+                    if ($canViewProfit) {
+                        $billInfo['bill_profit'] = 0;
+                    }
     
                     foreach ($billGroup as $item) {
                         
@@ -779,30 +784,42 @@ class ProductKeluarController extends Controller
                         $costPrice = $item->cost_price ?? 0;
                         
                         $profit = ($item->price - $costPrice) * $item->qty;
-    
-                        $billInfo['items'][] = [
+
+                        $lineItem = [
                             'product_name' => $item->product->nama,
                             'qty'          => $item->qty,
                             'price'        => $item->price,
                             'total'        => $item->total,
-                            'cost_price'   => $costPrice,
-                            'profit'       => $profit
                         ];
+
+                        if ($canViewProfit) {
+                            $lineItem['cost_price'] = $costPrice;
+                            $lineItem['profit'] = $profit;
+                        }
+    
+                        $billInfo['items'][] = $lineItem;
     
                         $billInfo['bill_total'] += $item->total;
-                        $billInfo['bill_profit'] += $profit;
+                        if ($canViewProfit) {
+                            $billInfo['bill_profit'] += $profit;
+                        }
                     }
     
                     return $billInfo;
                 })->values();
-                
-                return [
+
+                $salesperson = [
                     'user_id'      => $user->id,
                     'user_name'    => $user->name,
                     'bills'        => $bills,
                     'total_sales'  => $bills->sum('bill_total'),
-                    'total_profit' => $bills->sum('bill_profit')
                 ];
+
+                if ($canViewProfit) {
+                    $salesperson['total_profit'] = $bills->sum('bill_profit');
+                }
+                
+                return $salesperson;
             })
             ->values();
     
@@ -1001,14 +1018,17 @@ class ProductKeluarController extends Controller
                 foreach ($otherPayments as $group) {
                     $sid = (int) $group['salesman_id'];
                     if ($sid && !in_array($sid, $existingUserIds, true)) {
-                        $salesData->push([
+                        $card = [
                             'user_id'            => $sid,
                             'user_name'          => $group['salesman_name'],
                             'bills'              => [],
                             'total_sales'        => 0,
-                            'total_profit'       => 0,
                             'has_other_payments' => true,
-                        ]);
+                        ];
+                        if ($canViewProfit) {
+                            $card['total_profit'] = 0;
+                        }
+                        $salesData->push($card);
                         $existingUserIds[] = $sid;
                     }
                 }

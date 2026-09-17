@@ -88,13 +88,17 @@
         display: inline-block;
         font-size: 13px;
     }
+    .product-calc strong {
+        color: #000;
+        font-weight: 700;
+    }
     .profit {
         font-weight: 600;
         margin-left: 8px;
         font-size: 13px;
     }
     .profit-positive {
-        color: #000000;
+        color: #00a65a;
     }
     span.sp-total-profit.profit-positive {
         color: white;
@@ -528,7 +532,7 @@
         </div>
 
         <div class="box-body">
-            <div id="sales-data-container">
+            <div id="sales-data-container" data-can-view-profit="{{ !empty($canViewProfit) ? '1' : '0' }}">
                 <div class="loading-spinner">
                     <i class="fa fa-spinner fa-spin fa-3x"></i>
                     <p style="margin-top:20px;font-size:16px;">Loading sales data...</p>
@@ -597,7 +601,9 @@
             </div>
             <div class="salesperson-footer">
                 <div>Total Sales: PKR <span class="sp-total-sales"></span></div>
-                <div>Total Profit: PKR <span class="sp-total-profit"></span></div>
+                @if($canViewProfit)
+                    <div>Total Profit: PKR <span class="sp-total-profit"></span></div>
+                @endif
             </div>
         </div>
     </template>
@@ -607,7 +613,9 @@
         <div class="product-item">
             <span class="product-name"></span>
             <span class="product-calc"></span>
-            <span class="profit"></span>
+            @if($canViewProfit)
+                <span class="profit"></span>
+            @endif
         </div>
     </template>
 
@@ -632,6 +640,8 @@
 
     <script>
 $(function() {
+    var canViewProfit = $('#sales-data-container').data('can-view-profit') == 1;
+
     // Load initial data
     loadSalesData();
 
@@ -861,10 +871,12 @@ $(function() {
 
         $card.find('.sp-name').text(sp.user_name);
         $card.find('.sp-total-sales').text(formatNumber(sp.total_sales));
-        $card.find('.sp-total-profit').text(formatNumber(sp.total_profit));
-        
-        var profitClass = sp.total_profit >= 0 ? 'profit-positive' : 'profit-negative';
-        $card.find('.sp-total-profit').addClass(profitClass);
+
+        if (canViewProfit) {
+            $card.find('.sp-total-profit').text(formatNumber(sp.total_profit));
+            var profitClass = sp.total_profit >= 0 ? 'profit-positive' : 'profit-negative';
+            $card.find('.sp-total-profit').addClass(profitClass);
+        }
     
         var body = $card.find('.salesperson-body');
         var bills = sp.bills || [];
@@ -897,15 +909,19 @@ $(function() {
         var $product = $(template);
 
         $product.find('.product-name').text('- ' + item.product_name);
-        
-        var calc = item.qty + ' x PKR ' + formatNumber(item.price) +
-                   ' (Cost: PKR ' + formatNumber(item.cost_price) + ')' +
-                   ' = PKR ' + formatNumber(item.total);
-        $product.find('.product-calc').text(calc);
 
-        var profitText = 'Profit: ' + formatNumber(item.profit);
-        var profitClass = item.profit >= 0 ? 'profit-positive' : 'profit-negative';
-        $product.find('.profit').text(profitText).addClass(profitClass);
+        var calc = item.qty + ' x PKR ' + formatNumber(item.price);
+        if (canViewProfit) {
+            calc += ' (Cost: PKR ' + formatNumber(item.cost_price) + ')';
+        }
+        calc += ' = <strong>PKR ' + formatNumber(item.total) + '</strong>';
+        $product.find('.product-calc').html(calc);
+
+        if (canViewProfit) {
+            var profitText = 'Profit: ' + formatNumber(item.profit);
+            var profitClass = item.profit >= 0 ? 'profit-positive' : 'profit-negative';
+            $product.find('.profit').text(profitText).addClass(profitClass);
+        }
 
         return $product;
     }
