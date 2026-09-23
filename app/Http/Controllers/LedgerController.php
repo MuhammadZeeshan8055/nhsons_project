@@ -25,6 +25,19 @@ class LedgerController extends Controller
         return auth()->check() && in_array(auth()->user()->role, ['staff', 'hafiz'], true);
     }
 
+    /** Add Ledger (charge) — Usman & Shoaib only */
+    private function canAddLedgerCharge()
+    {
+        if (!auth()->check()) {
+            return false;
+        }
+
+        return in_array(auth()->user()->email, [
+            'usman.shani@nhsons.com',
+            'm.shoaib@nhsons.com',
+        ], true);
+    }
+
     public function exportPDF(Request $request)
     {
         if (!$this->isAdmin()) {
@@ -220,6 +233,7 @@ class LedgerController extends Controller
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
         $dateFiltered = !empty($dateFrom) || !empty($dateTo);
+        $canAddLedgerCharge = $this->canAddLedgerCharge();
 
         // Received-amounts view defaults to today. Customer ledger stays unfiltered until dates are chosen.
         if ($isSalesperson && empty($customerId) && !$dateFiltered) {
@@ -295,7 +309,8 @@ class LedgerController extends Controller
             'dateTo',
             'dateFiltered',
             'ledgerEntries',
-            'selectedCustomer'
+            'selectedCustomer',
+            'canAddLedgerCharge'
         ));
     }
 
@@ -336,8 +351,36 @@ class LedgerController extends Controller
             ]);
         }
 
+        $entryType = $request->input('entry_type', 'payment');
+        if (!in_array($entryType, ['payment', 'charge'], true)) {
+            $entryType = 'payment';
+        }
+
+        if ($entryType === 'charge' && !$this->canAddLedgerCharge()) {
+            return response()->json(['message' => 'Only Usman and Shoaib can add ledger entries.'], 403);
+        }
+
+        // Map single amount field into bill_amount (charge) or amount_paid (payment)
+        $amount = $request->input('ledger_amount', $request->input(
+            $entryType === 'charge' ? 'bill_amount' : 'amount_paid'
+        ));
+        if ($entryType === 'charge') {
+            $request->merge([
+                'bill_amount' => $amount,
+                'amount_paid' => 0,
+                'payment_method' => null,
+                'payment_account' => null,
+            ]);
+        } else {
+            $request->merge([
+                'bill_amount' => 0,
+                'amount_paid' => $amount,
+            ]);
+        }
+
         $rules = [
             'customer_id' => 'required',
+            'entry_type' => 'nullable|in:payment,charge',
             'bill_amount' => 'required|numeric|min:0',
             'amount_paid' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:1000',
@@ -347,22 +390,40 @@ class LedgerController extends Controller
             'salesman_id' => 'required|integer|exists:users,id',
         ];
 
+        if ($entryType === 'charge') {
+            $rules['bill_amount'] = 'required|numeric|min:0.01';
+            $rules['description'] = 'required|string|max:1000';
+        } else {
+            $rules['amount_paid'] = 'required|numeric|min:0.01';
+        }
+
         if ($isSalesperson) {
             $rules['transaction_date'] = 'required|date|in:' . $today;
         }
 
         $validatedData = $request->validate($rules, [
             'transaction_date.in' => 'Only today\'s date is allowed for ledger entries.',
+            'bill_amount.min' => 'Please enter a charge amount greater than zero.',
+            'amount_paid.min' => 'Please enter an amount paid greater than zero.',
+            'description.required' => 'Please enter a description (e.g. Builty, Bykea).',
         ]);
 
-        $paymentResult = PaymentHelper::validateSinglePayment(
-            $request->input('payment_method'),
-            $request->input('payment_account'),
-            $validatedData['amount_paid']
-        );
+        $paymentResult = [
+            'error' => null,
+            'payment_method' => null,
+            'payment_account' => null,
+        ];
 
-        if (!empty($paymentResult['error'])) {
-            return response()->json(['message' => $paymentResult['error']], 422);
+        if ($entryType === 'payment') {
+            $paymentResult = PaymentHelper::validateSinglePayment(
+                $request->input('payment_method'),
+                $request->input('payment_account'),
+                $validatedData['amount_paid']
+            );
+
+            if (!empty($paymentResult['error'])) {
+                return response()->json(['message' => $paymentResult['error']], 422);
+            }
         }
 
         try {
@@ -377,9 +438,14 @@ class LedgerController extends Controller
                 'transaction_date' => $validatedData['transaction_date'],
             ]);
 
-            AccountLedgerHelper::syncFromLedger($ledger);
+            // Only payments sync into account cash book / Payment Received
+            if ($entryType === 'payment') {
+                AccountLedgerHelper::syncFromLedger($ledger);
+            }
 
-            return response()->json(['message' => 'Ledger added']);
+            return response()->json([
+                'message' => $entryType === 'charge' ? 'Ledger added' : 'Received amount added',
+            ]);
         } catch (\Exception $e) {
             return response()->json(['message' => 'Error creating ledger'], 500);
         }

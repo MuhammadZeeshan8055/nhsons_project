@@ -45,12 +45,17 @@
         .staff-ledger-page .box-title {
             font-size: 16px;
         }
+        .staff-ledger-page .add-ledger-actions {
+            display: flex;
+            gap: 8px;
+        }
         .staff-ledger-page .add-ledger-btn {
             display: block;
-            width: 100%;
+            flex: 1;
             height: 46px;
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 600;
+            line-height: 32px;
         }
         .staff-ledger-page .today-entries-title {
             margin: 4px 0 0;
@@ -304,8 +309,11 @@
                 <h3 class="box-title">Ledger</h3>
             </div>
 
-            <div class="box-header">
-                <a onclick="addForm()" class="btn btn-success add-ledger-btn"><i class="fa fa-plus"></i> Add Ledger</a>
+            <div class="box-header add-ledger-actions">
+                <a onclick="addForm()" class="btn btn-success add-ledger-btn"><i class="fa fa-plus"></i> Add Received Amount</a>
+                @if(!empty($canAddLedgerCharge))
+                    <a onclick="addChargeForm()" class="btn btn-warning add-ledger-btn"><i class="fa fa-plus"></i> Add Ledger</a>
+                @endif
             </div>
 
             <div class="box-body">
@@ -514,7 +522,10 @@
             </form>
 
             <div class="box-header">
-                <a onclick="addForm()" class="btn btn-success"><i class="fa fa-plus"></i> Add Ledger</a>
+                <a onclick="addForm()" class="btn btn-success"><i class="fa fa-plus"></i> Add Received Amount</a>
+                @if(!empty($canAddLedgerCharge))
+                    <a onclick="addChargeForm()" class="btn btn-warning"><i class="fa fa-plus"></i> Add Ledger</a>
+                @endif
 
                 @if(request('customer_id'))
                     <a href="{{ route('ledger.exportPDF', ['customer_id' => request('customer_id'), 'salesperson_id' => request('salesperson_id'), 'date_from' => request('date_from'), 'date_to' => request('date_to')]) }}"
@@ -572,6 +583,7 @@
 
     <script type="text/javascript">
         var isSalesperson = @json(!empty($isSalesperson));
+        var canAddLedgerCharge = @json(!empty($canAddLedgerCharge));
         var lockedSalespersonId = @json($lockedSalespersonId ?? null);
         var todayDate = @json($todayDate ?? now()->toDateString());
         var table = null;
@@ -768,13 +780,68 @@
             });
         }
 
+        function getLedgerEntryType() {
+            return $('#entry_type').val() === 'charge' ? 'charge' : 'payment';
+        }
+
+        function getVisibleLedgerAmount() {
+            if (getLedgerEntryType() === 'charge') {
+                return parseFloat($('#ledger_amount_charge').val()) || 0;
+            }
+            return parseFloat($('#ledger_amount_paid').val()) || 0;
+        }
+
+        function syncLedgerAmountFields() {
+            var amount = getVisibleLedgerAmount();
+            $('#ledger_amount').val(amount || '');
+            if (getLedgerEntryType() === 'charge') {
+                $('#bill_amount').val(amount);
+                $('#amount_paid_hidden').val(0);
+            } else {
+                $('#bill_amount').val(0);
+                $('#amount_paid_hidden').val(amount);
+            }
+        }
+
+        function applyLedgerMode(type) {
+            type = (type === 'charge') ? 'charge' : 'payment';
+            $('#entry_type').val(type);
+
+            if (type === 'charge') {
+                $('#ledger-payment-fields').hide();
+                $('#ledger-charge-fields').show();
+                $('#description-optional').hide();
+                $('#ledger_amount_paid').val('');
+                if (typeof window.resetLedgerPayment === 'function') {
+                    window.resetLedgerPayment();
+                }
+                $('.modal-title').text('Add Ledger');
+            } else {
+                $('#ledger-charge-fields').hide();
+                $('#ledger-payment-fields').show();
+                $('#description-optional').show();
+                $('#ledger_amount_charge').val('');
+                $('.modal-title').text('Add Received Amount');
+            }
+
+            syncLedgerAmountFields();
+            if (typeof window.toggleLedgerPaymentSection === 'function') {
+                window.toggleLedgerPaymentSection();
+            } else {
+                updateLedgerRemaining();
+            }
+        }
+
         function updateLedgerRemaining() {
+            if (getLedgerEntryType() === 'charge') {
+                return;
+            }
             var due = parseFloat($('#current_due').val()) || 0;
-            var paid = parseFloat($('#amount_paid').val()) || 0;
+            var paid = parseFloat($('#ledger_amount_paid').val()) || 0;
             var remaining = due - paid;
             $('#ledger_remaining').val(remaining.toFixed(2));
 
-            var $label = $('label[for="ledger_remaining"]');
+            var $label = $('#ledger_remaining_label');
             if (remaining < 0) {
                 $label.text('Advance');
                 $('#ledger_remaining').css('color', '#00a65a');
@@ -784,13 +851,15 @@
             }
         }
 
-        function addForm() {
+        function openLedgerModal(type) {
             save_method = "add";
             $('input[name=_method]').val('POST');
             $('#modal-form').modal('show');
             $('#modal-form form')[0].reset();
-            $('.modal-title').text('Add Ledger');
-            resetLedgerPayment();
+            if (typeof window.resetLedgerPayment === 'function') {
+                window.resetLedgerPayment();
+            }
+            applyLedgerMode(type);
 
             initLedgerSelect2($('#ledger_customer_id, #salesman_id.select'));
             $('#ledger_customer_id').val(null).trigger('change');
@@ -800,7 +869,7 @@
 
             if (filterCustomer) {
                 $('#ledger_customer_id').val(filterCustomer).trigger('change');
-            } else {
+            } else if (type === 'payment') {
                 $('#current_due').val('0.00');
                 updateLedgerRemaining();
             }
@@ -814,6 +883,18 @@
                 }
                 $('#transaction_date').val(todayDate);
             }
+        }
+
+        function addForm() {
+            openLedgerModal('payment');
+        }
+
+        function addChargeForm() {
+            if (!canAddLedgerCharge) {
+                swal('Not allowed', 'Only Usman and Shoaib can add ledger entries.', 'warning');
+                return;
+            }
+            openLedgerModal('charge');
         }
 
         $(document).on('change', '#transaction_date', function () {
@@ -899,16 +980,22 @@
                 return methodId === 'easypaisa' || methodId === 'jazzcash' || methodId === 'bank_account';
             }
 
-            function toggleLedgerPaymentSection() {
+            window.toggleLedgerPaymentSection = function () {
+                syncLedgerAmountFields();
+                if (getLedgerEntryType() === 'charge') {
+                    $('#ledger-payment-section').hide();
+                    resetLedgerPayment();
+                    return;
+                }
                 updateLedgerRemaining();
-                var paid = parseFloat($('#amount_paid').val()) || 0;
+                var paid = parseFloat($('#ledger_amount_paid').val()) || 0;
                 if (paid > 0) {
                     $('#ledger-payment-section').show();
                 } else {
                     $('#ledger-payment-section').hide();
                     resetLedgerPayment();
                 }
-            }
+            };
 
             window.resetLedgerPayment = function () {
                 $('#payment_method, #payment_account').val('');
@@ -953,17 +1040,22 @@
             }
 
             function validateLedgerPayment() {
-                var paid = parseFloat($('#amount_paid').val()) || 0;
-                var due = parseFloat($('#current_due').val()) || 0;
+                var amount = getVisibleLedgerAmount();
+                var isCharge = getLedgerEntryType() === 'charge';
 
-                /* if (paid > due && due > 0) {
-                    swal('Amount paid', 'Amount paid cannot be more than current due.', 'warning');
+                if (amount <= 0) {
+                    swal('Amount', isCharge ? 'Please enter a charge amount.' : 'Please enter amount paid.', 'warning');
                     return false;
-                } */
+                }
 
-                if (paid <= 0) {
+                if (isCharge) {
+                    if (!$.trim($('#description').val() || '')) {
+                        swal('Description', 'Please enter a description (e.g. Builty, Bykea).', 'warning');
+                        return false;
+                    }
                     return true;
                 }
+
                 var method = $('#payment_method').val();
                 if (!method) {
                     swal('Payment method', 'Please select how payment was received.', 'warning');
@@ -977,10 +1069,12 @@
             }
 
             $('#ledger_customer_id').on('change', function () {
-                loadLedgerCustomerBalance($(this).val());
+                if (getLedgerEntryType() === 'payment') {
+                    loadLedgerCustomerBalance($(this).val());
+                }
             });
 
-            $('#amount_paid').on('input', toggleLedgerPaymentSection);
+            $(document).on('input', '.ledger-amount-input', window.toggleLedgerPaymentSection);
 
             $(document).on('click', '.ledger-pay-method', function () {
                 setLedgerPaymentMethod($(this).data('method'));
@@ -993,6 +1087,7 @@
 
             $('#modal-form form').validator().on('submit', function(e) {
                 if (!e.isDefaultPrevented()) {
+                    syncLedgerAmountFields();
                     if (!validateLedgerPayment()) {
                         return false;
                     }
@@ -1023,7 +1118,9 @@
                         error: function(xhr) {
                             var msg = (xhr.responseJSON && xhr.responseJSON.message)
                                 ? xhr.responseJSON.message
-                                : 'Something went wrong';
+                                : ((xhr.responseJSON && xhr.responseJSON.errors)
+                                    ? Object.values(xhr.responseJSON.errors)[0][0]
+                                    : 'Something went wrong');
                             swal({
                                 title: 'Oops...',
                                 text: msg,
