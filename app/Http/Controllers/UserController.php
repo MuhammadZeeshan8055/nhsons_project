@@ -92,17 +92,17 @@ class UserController extends Controller
 	{
 		$this->validate($request, [
 			'name' => 'required|string|min:2',
-			'email' => 'required|string|email|max:255|unique:suppliers',
+			'email' => 'required|email',
+			'bill_series' => 'nullable|regex:/^[A-Za-z]+\d+$/',
 		]);
 
-		$users = User::findOrFail($id);
-
-		$users->update($request->all());
-
-		return response()->json([
-			'success' => true,
-			'message' => 'users Updated',
+		User::findOrFail($id)->update([
+			'name' => $request->name,
+			'email' => $request->email,
+			'bill_series' => $request->bill_series ? strtoupper(trim($request->bill_series)) : null,
 		]);
+
+		return response()->json(['success' => true, 'message' => 'Saved']);
 	}
 
 	/**
@@ -126,9 +126,8 @@ class UserController extends Controller
 		$users = User::all();
 
 		return Datatables::of($users)
-			->addColumn('action', function ($users) {
-				return '<a onclick="editForm(' . $users->id . ')" class="btn btn-primary btn-xs"><i class="glyphicon glyphicon-edit"></i> Edit</a> ' .
-					'<a onclick="deleteData(' . $users->id . ')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
+					->addColumn('action', function ($users) {
+				return '<a onclick="editForm(' . $users->id . ')" class="btn btn-primary btn-xs">Bill Series</a>';
 			})
 			->rawColumns(['action'])->make(true);
 	}
