@@ -8,12 +8,6 @@ use App\User;
 
 class BillNumberHelper
 {
-    /**
-     * Next bill for user. Uses bill_series if set (e.g. US2600), else name initials from 101.
-     *
-     * With bill_series, continues the current book and ignores large gaps
-     * (e.g. US2600..US2606 then a stray US4945 → next is US2607).
-     */
     public static function nextForUser($userId)
     {
         $user = User::find($userId);

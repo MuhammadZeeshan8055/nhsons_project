@@ -6,13 +6,17 @@ use Illuminate\Database\Eloquent\Model;
 
 class Customer extends Model
 {
-    protected $fillable = ['nama', 'alamat', 'email', 'telepon'];
+    protected $fillable = ['nama', 'alamat', 'email', 'telepon', 'salesperson_id'];
 
     protected $hidden = ['created_at', 'updated_at'];
-    
-    // One-to-many relationshipAdd commentMore actions
+
     public function ledgers()
     {
         return $this->hasMany(Ledger::class);
+    }
+
+    public function salesperson()
+    {
+        return $this->belongsTo(User::class, 'salesperson_id');
     }
 }

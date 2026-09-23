@@ -37,6 +37,7 @@
                         {{-- <th>Address</th> --}}
                         {{-- <th>Email</th> --}}
                         <th>Contact</th>
+                        <th>Salesperson</th>
                         @if(auth()->user()->role === 'admin')
                         <th>Actions</th>
                         @endif
@@ -95,6 +96,11 @@
             {
                 data: 'telepon',
                 name: 'telepon'
+            },
+            {
+                data: 'salesperson_name',
+                name: 'salesperson_name',
+                defaultContent: ''
             }
         ];
 
@@ -120,6 +126,7 @@
             $('input[name=_method]').val('POST');
             $('#modal-form').modal('show');
             $('#modal-form form')[0].reset();
+            $('#salesperson_id').val('');
             $('.modal-title').text('Add Customers');
         }
 
@@ -140,6 +147,7 @@
                     // $('#alamat').val(data.alamat);
                     // $('#email').val(data.email);
                     $('#telepon').val(data.telepon);
+                    $('#salesperson_id').val(data.salesperson_id || '');
                 },
                 error: function() {
                     alert("Nothing Data");

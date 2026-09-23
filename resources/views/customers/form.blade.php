@@ -43,6 +43,15 @@
                             <span class="help-block with-errors"></span>
                         </div>
 
+                        <div class="form-group">
+                            <label>Salesperson</label>
+                            <select class="form-control" id="salesperson_id" name="salesperson_id">
+                                <option value="">— None —</option>
+                                @foreach($users as $id => $name)
+                                    <option value="{{ $id }}">{{ $name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
                     </div><!-- Log on to codeastro.com for more projects! -->
                     <!-- /.box-body -->

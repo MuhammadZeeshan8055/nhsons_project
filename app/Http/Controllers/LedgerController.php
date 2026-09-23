@@ -212,7 +212,6 @@ class LedgerController extends Controller
 
         if (!empty($salespersonId)) {
             $salespersonCustomerCount = count(LedgerHelper::customerIdsForSalesperson($salespersonId));
-            $sharedCustomerCount = count(LedgerHelper::sharedCustomerIds($salespersonId));
             $selectedSalespersonName = optional(User::find($salespersonId))->name;
         }
 

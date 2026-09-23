@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 use App\Customer;
 use App\Exports\ExportCustomers;
 use App\Imports\CustomersImport;
+use App\User;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTables;
 use Excel;
@@ -29,8 +30,8 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        $customers = Customer::all();
-        return view('customers.index');
+        $users = User::orderBy('name', 'ASC')->pluck('name', 'id');
+        return view('customers.index', compact('users'));
     }
 
     /**
@@ -56,11 +57,14 @@ class CustomerController extends Controller
             // 'alamat'    => 'required',
             // 'email'     => 'required|unique:customers',
             'telepon'   => 'required|regex:/^[0-9]{11}$/',
+            'salesperson_id' => 'nullable|exists:users,id',
         ], [
             'telepon.regex' => 'Phone must be 11 digits like 03025330704',
         ]);
 
-        Customer::create($request->all());
+        $data = $request->all();
+        $data['salesperson_id'] = $request->salesperson_id ?: null;
+        Customer::create($data);
 
         return response()->json([
             'success'    => true,
@@ -114,13 +118,16 @@ class CustomerController extends Controller
             // 'alamat'    => 'required|string|min:2',
             // 'email'     => 'required|string|email|max:255|unique:customers',
             'telepon'   => 'required|regex:/^[0-9]{11}$/',
+            'salesperson_id' => 'nullable|exists:users,id',
         ], [
             'telepon.regex' => 'Phone must be 11 digits like 03025330704',
         ]);
 
         $customer = Customer::findOrFail($id);
 
-        $customer->update($request->all());
+        $data = $request->all();
+        $data['salesperson_id'] = $request->salesperson_id ?: null;
+        $customer->update($data);
 
         return response()->json([
             'success'    => true,
@@ -159,10 +166,13 @@ class CustomerController extends Controller
 
     public function apiCustomers()
     {
-        $customer = Customer::query()->orderBy('id', 'desc');
+        $customer = Customer::query()->with('salesperson')->orderBy('id', 'desc');
         $isAdmin = $this->isAdmin();
 
         return Datatables::of($customer)
+            ->addColumn('salesperson_name', function ($customer) {
+                return $customer->salesperson ? $customer->salesperson->name : '';
+            })
             ->addColumn('action', function($customer) use ($isAdmin) {
                 if (!$isAdmin) {
                     return '';

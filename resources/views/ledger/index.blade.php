@@ -435,11 +435,11 @@
                                         : null;
                                 @endphp
                                 @if($selectedCustomer && request('salesperson_id') && $selectedSalespersonName)
-                                    {{ $selectedCustomer->nama }} — {{ $selectedSalespersonName }} bills due
+                                    {{ $selectedCustomer->nama }} —> {{ $selectedSalespersonName }}
                                 @elseif($selectedCustomer)
                                     {{ $selectedCustomer->nama }} Balance
                                 @elseif(request('salesperson_id') && $selectedSalespersonName)
-                                    {{ $selectedSalespersonName }} — Market Cash (their bills only)
+                                    {{ $selectedSalespersonName }} — Market Cash (their customers only)
                                 @else
                                     Total Cash Running In Market
                                 @endif
@@ -449,25 +449,6 @@
                 </div>
                 <div class="col-lg-4 col-xs-6"></div>
             </div>
-
-            @if(request('salesperson_id'))
-            <div class="row" style="margin-bottom: 10px;">
-                <div class="col-md-10 col-md-offset-1">
-                    <div class="alert alert-info" style="margin-bottom: 0;">
-                        <strong>{{ $selectedSalespersonName ?: 'Salesperson' }}:</strong>
-                        bill-wise view —
-                        {{ $salespersonCustomerCount }} customer(s) they sold to
-                        @if($sharedCustomerCount > 0)
-                            &nbsp;|&nbsp;
-                            <strong>{{ $sharedCustomerCount }}</strong> shared with others
-                            (only <em>this</em> salesperson’s bills are counted)
-                        @else
-                            &nbsp;|&nbsp; No shared customers.
-                        @endif
-                    </div>
-                </div>
-            </div>
-            @endif
 
             <div class="box-header">
                 <h3 class="box-title">List of Ledger</h3>
@@ -499,7 +480,7 @@
                             @if(request('salesperson_id') && $salespersonCustomerCount === 0)
                                 <span class="help-block text-muted">No customers found for this salesperson.</span>
                             @elseif(request('salesperson_id'))
-                                <span class="help-block text-muted">Customers they sold to — list shows only their bills.</span>
+                                <span class="help-block text-muted">Customers they sold to</span>
                             @endif
                         </div>
                     </div>
