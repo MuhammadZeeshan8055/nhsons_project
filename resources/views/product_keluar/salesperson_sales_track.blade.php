@@ -148,9 +148,20 @@
         gap: 10px;
         margin-top: 20px;
     }
-    
+
+    .due-adjust-col,
+    .rec-other {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
     .due-amounts-section,
-    .receive-amounts-section {
+    .receive-amounts-section,
+    .discount-amounts-section,
+    .return-amounts-section {
         background: white;
         border: 1px solid #ddd;
         font-size: 12px;
@@ -176,16 +187,47 @@
         font-weight: bold;
         border-bottom: 1px solid #008a4d;
     }
+
+    .discount-amounts-header {
+        background: #00c0ef;
+        color: white;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: bold;
+        border-bottom: 1px solid #00a7d0;
+    }
+
+    .return-amounts-header {
+        background: #605ca8;
+        color: white;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: bold;
+        border-bottom: 1px solid #4f4a93;
+    }
+
+    .discount-amount {
+        color: #00a7d0;
+        font-weight: 600;
+    }
+
+    .return-amount {
+        color: #605ca8;
+        font-weight: 600;
+    }
     
     /* Excel-like rows */
     #due-amounts-list,
-    #receive-amounts-list {
+    #receive-amounts-list,
+    #discount-amounts-list,
+    #return-amounts-list {
         padding: 0;
         margin: 0;
     }
     
     .due-bill-block,
-    .receive-bill-block {
+    .receive-bill-block,
+    .adjust-bill-block {
         display: table;
         width: 100%;
         border-collapse: collapse;
@@ -193,7 +235,8 @@
     }
     
     .due-bill-title,
-    .receive-bill-title {
+    .receive-bill-title,
+    .adjust-bill-title {
         display: table-cell;
         width: 100px;
         padding: 4px 6px;
@@ -204,7 +247,8 @@
     }
     
     .due-bill-details,
-    .receive-bill-details {
+    .receive-bill-details,
+    .adjust-bill-details {
         display: table-cell;
         padding: 4px 6px;
         vertical-align: top;
@@ -222,7 +266,8 @@
     }
     
     .due-bill-block:last-child,
-    .receive-bill-block:last-child {
+    .receive-bill-block:last-child,
+    .adjust-bill-block:last-child {
         border-bottom: none;
     }
     
@@ -242,8 +287,10 @@
     
         .due-bill-title,
         .receive-bill-title,
+        .adjust-bill-title,
         .due-bill-details,
-        .receive-bill-details {
+        .receive-bill-details,
+        .adjust-bill-details {
             font-size: 13px;
             padding: 3px 6px;
         }
@@ -540,16 +587,36 @@
             </div>
             
             <div class="due-receive">
-                <!-- Due Amounts Section -->
-                <div id="due-amounts-container" style="display:none;">
-                    <div class="due-amounts-section">
-                        <div class="due-amounts-header">
-                            Due Amounts
+                <div class="due-adjust-col">
+                    <!-- Due Amounts Section -->
+                    <div id="due-amounts-container" style="display:none;">
+                        <div class="due-amounts-section">
+                            <div class="due-amounts-header">
+                                Due Amounts
+                            </div>
+                            <div id="due-amounts-list">
+                                <!-- Due amounts will be inserted here -->
+                            </div>
+                            <div id="due-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
                         </div>
-                        <div id="due-amounts-list">
-                            <!-- Due amounts will be inserted here -->
+                    </div>
+
+                    <!-- Discount Amounts Section -->
+                    <div id="discount-amounts-container" style="display:none;">
+                        <div class="discount-amounts-section">
+                            <div class="discount-amounts-header">Discount Amounts</div>
+                            <div id="discount-amounts-list"></div>
+                            <div id="discount-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
                         </div>
-                        <div id="due-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
+                    </div>
+
+                    <!-- Return Amounts Section -->
+                    <div id="return-amounts-container" style="display:none;">
+                        <div class="return-amounts-section">
+                            <div class="return-amounts-header">Return Amounts</div>
+                            <div id="return-amounts-list"></div>
+                            <div id="return-total" class="section-total" style="text-align:right; font-weight:bold; padding:8px 10px; border-top:1px solid #ddd;"></div>
+                        </div>
                     </div>
                 </div>
                 
@@ -675,6 +742,8 @@ $(function() {
     function loadSalesData() {
         $('#sales-data-container').html('<div class="loading-spinner"><i class="fa fa-spinner fa-spin fa-3x"></i><p style="margin-top:20px;font-size:16px;">Loading sales data...</p></div>');
         $('#due-amounts-container').hide();
+        $('#discount-amounts-container').hide();
+        $('#return-amounts-container').hide();
         $('#payment-summary-container').hide();
 
         var params = {};
@@ -705,6 +774,18 @@ $(function() {
                     $('#due-amounts-container').show();
                 } else {
                     $('#due-amounts-container').hide();
+                }
+
+                if (response.discount_amounts && response.discount_amounts.length > 0) {
+                    displayAdjustAmounts('discount', response.discount_amounts);
+                } else {
+                    $('#discount-amounts-container').hide();
+                }
+
+                if (response.return_amounts && response.return_amounts.length > 0) {
+                    displayAdjustAmounts('return', response.return_amounts);
+                } else {
+                    $('#return-amounts-container').hide();
                 }
             
                 if (response.receive_amounts && response.receive_amounts.length > 0) {
@@ -1006,6 +1087,43 @@ $(function() {
         $('#receive-total').text('Total Receive: PKR ' + formatNumber(totalReceive));
 
 
+    }
+
+    function displayAdjustAmounts(type, rows) {
+        var isReturn = type === 'return';
+        var containerId = isReturn ? '#return-amounts-container' : '#discount-amounts-container';
+        var listId = isReturn ? '#return-amounts-list' : '#discount-amounts-list';
+        var totalId = isReturn ? '#return-total' : '#discount-total';
+        var amountClass = isReturn ? 'return-amount' : 'discount-amount';
+        var totalLabel = isReturn ? 'Total Return: PKR ' : 'Total Discount: PKR ';
+
+        var container = $(listId);
+        container.empty();
+
+        if (!rows || rows.length === 0) {
+            $(containerId).hide();
+            return;
+        }
+
+        var total = 0;
+        rows.forEach(function(row) {
+            var amount = parseFloat(row.amount) || 0;
+            total += amount;
+
+            var block = $('<div class="adjust-bill-block"></div>');
+            var title = row.label ? (row.label + ':') : '—';
+            block.append($('<div class="adjust-bill-title"></div>').text(title));
+
+            var line = $('<div class="adjust-bill-details"></div>').html(
+                (row.customer_name || 'Unknown') + ': ' +
+                '<span class="' + amountClass + '">PKR ' + formatNumber(amount) + '</span>'
+            );
+            block.append(line);
+            container.append(block);
+        });
+
+        $(totalId).text(totalLabel + formatNumber(total));
+        $(containerId).show();
     }
 
     //receive amount block ends

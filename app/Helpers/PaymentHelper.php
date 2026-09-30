@@ -51,7 +51,41 @@ class PaymentHelper
             'easypaisa' => 'EasyPaisa',
             'jazzcash' => 'JazzCash',
             'bank_account' => 'Bank Account',
+            'discount' => 'Discount',
+            'return' => 'Return',
         ];
+    }
+
+    public static function isDiscountMethod($method)
+    {
+        return trim((string) $method) === 'discount';
+    }
+
+    public static function isReturnMethod($method)
+    {
+        return trim((string) $method) === 'return';
+    }
+
+    /** Discount / return — reduces due but is not received money. */
+    public static function isAdjustMethod($method)
+    {
+        $method = trim((string) $method);
+        return $method === 'discount' || $method === 'return';
+    }
+
+    public static function methodNeedsAccount($method)
+    {
+        return in_array(trim((string) $method), ['easypaisa', 'jazzcash', 'bank_account'], true);
+    }
+
+    public static function allowedPaymentMethods($includeAdjust = false)
+    {
+        $methods = ['cash', 'easypaisa', 'jazzcash', 'bank_account'];
+        if ($includeAdjust) {
+            $methods[] = 'discount';
+            $methods[] = 'return';
+        }
+        return $methods;
     }
 
     /**
@@ -73,7 +107,7 @@ class PaymentHelper
             return ['error' => 'Please select how payment was received.', 'payment_method' => null, 'payment_account' => null];
         }
 
-        $needsAccount = in_array($method, ['easypaisa', 'jazzcash', 'bank_account'], true);
+        $needsAccount = self::methodNeedsAccount($method);
         if ($needsAccount) {
             if (!$accountId) {
                 return ['error' => 'Please select the account that received the payment.', 'payment_method' => null, 'payment_account' => null];
@@ -84,6 +118,11 @@ class PaymentHelper
             }
         } else {
             $accountId = null;
+        }
+
+        $allowed = self::allowedPaymentMethods(true);
+        if (!in_array($method, $allowed, true)) {
+            return ['error' => 'Invalid payment method.', 'payment_method' => null, 'payment_account' => null];
         }
 
         return [
@@ -133,7 +172,12 @@ class PaymentHelper
                 return ['error' => 'Each payment line must have an amount greater than 0.', 'splits' => [], 'total_paid' => 0];
             }
 
-            $needsAccount = in_array($method, ['easypaisa', 'jazzcash', 'bank_account'], true);
+            $allowed = self::allowedPaymentMethods(true);
+            if (!in_array($method, $allowed, true)) {
+                return ['error' => 'Invalid payment method.', 'splits' => [], 'total_paid' => 0];
+            }
+
+            $needsAccount = self::methodNeedsAccount($method);
             if ($needsAccount) {
                 if (!$accountId) {
                     return ['error' => 'Please select the account for each non-cash payment.', 'splits' => [], 'total_paid' => 0];

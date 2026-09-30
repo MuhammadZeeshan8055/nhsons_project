@@ -126,7 +126,7 @@ class AccountLedgerHelper
     public static function resolvePaymentId($method, $accountId)
     {
         $method = trim((string) $method);
-        if ($method === '') {
+        if ($method === '' || PaymentHelper::isAdjustMethod($method)) {
             return false;
         }
         if ($method === 'cash') {

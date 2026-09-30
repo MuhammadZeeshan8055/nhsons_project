@@ -105,6 +105,20 @@
                                             <span>{{ $method['label'] }}</span>
                                         </button>
                                     @endforeach
+                                    <button type="button" class="ledger-pay-method-btn ledger-adjust-btn" id="ledger-adjust-btn">
+                                        <span class="ledger-pay-icon">±</span>
+                                        <span>Adjust</span>
+                                    </button>
+                                </div>
+
+                                <div class="ledger-adjust-fields" id="ledger-adjust-fields" style="display:none;">
+                                    <label class="ledger-pay-label">Type</label>
+                                    <div class="ledger-adjust-type-toggle">
+                                        <button type="button" class="ledger-adjust-type-btn is-active" data-type="discount">Discount</button>
+                                        <button type="button" class="ledger-adjust-type-btn" data-type="return">Return</button>
+                                    </div>
+                                    <label class="ledger-pay-label" for="ledger_adjust_amount" id="ledger_adjust_amount_label">Discount amount</label>
+                                    <input type="text" class="form-control" id="ledger_adjust_amount" placeholder="e.g. 500" inputmode="decimal">
                                 </div>
 
                                 <div class="ledger-pay-account-wrap" id="ledger-pay-account-wrap">

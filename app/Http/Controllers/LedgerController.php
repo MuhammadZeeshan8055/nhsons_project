@@ -432,7 +432,7 @@ class LedgerController extends Controller
             'amount_paid' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:1000',
             'transaction_date' => 'required|date',
-            'payment_method' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
+            'payment_method' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account,discount,return',
             'payment_account' => 'nullable|integer',
             'salesman_id' => 'required|integer|exists:users,id',
         ];

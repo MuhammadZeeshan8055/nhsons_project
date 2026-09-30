@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Category;
 use App\Customer;
 use App\Helpers\AccountLedgerHelper;
+use App\Helpers\PaymentHelper;
 use App\Helpers\ReceiptHelper;
 use App\Ledger;
 use App\Payment;
@@ -55,40 +56,7 @@ class PendingOrderController extends Controller
      */
     protected function paymentOptions()
     {
-        $methods = [
-            ['id' => 'cash', 'label' => 'Cash', 'needs_account' => false],
-            ['id' => 'easypaisa', 'label' => 'EasyPaisa', 'needs_account' => true],
-            ['id' => 'jazzcash', 'label' => 'JazzCash', 'needs_account' => true],
-            ['id' => 'bank_account', 'label' => 'Bank Account', 'needs_account' => true],
-        ];
-
-        $accounts = [
-            'easypaisa' => [],
-            'jazzcash' => [],
-            'bank_account' => [],
-        ];
-
-        $rows = Payment::active()
-            ->orderBy('sort_order', 'asc')
-            ->orderBy('id', 'asc')
-            ->get();
-
-        foreach ($rows as $row) {
-            if (!isset($accounts[$row->method])) {
-                continue;
-            }
-
-            $accounts[$row->method][] = [
-                'id' => (string) $row->id,
-                'label' => $row->account_no ?: $row->name,
-                'sub' => $row->account_no ? $row->name : null,
-            ];
-        }
-
-        return [
-            'methods' => $methods,
-            'accounts' => $accounts,
-        ];
+        return PaymentHelper::paymentOptions();
     }
 
     /**
@@ -394,7 +362,7 @@ class PendingOrderController extends Controller
             'total.*' => 'required|numeric',
             'total_paid' => 'required|numeric',
             'pay_method' => 'nullable|array',
-            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
+            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account,discount,return',
             'pay_account' => 'nullable|array',
             'pay_amount' => 'nullable|array',
             'pay_amount.*' => 'nullable|numeric|min:0',
@@ -442,7 +410,7 @@ class PendingOrderController extends Controller
             $grandTotal += (float) $lineTotal;
         }
 
-        $primary = !empty($paymentSplits) ? $paymentSplits[0] : null;
+        $primary = $this->primaryPaymentSplit($paymentSplits);
 
         DB::beginTransaction();
         try {
@@ -536,7 +504,7 @@ class PendingOrderController extends Controller
             'total.*' => 'required|numeric',
             'total_paid' => 'required|numeric',
             'pay_method' => 'nullable|array',
-            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
+            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account,discount,return',
             'pay_account' => 'nullable|array',
             'pay_amount' => 'nullable|array',
             'pay_amount.*' => 'nullable|numeric|min:0',
@@ -582,7 +550,7 @@ class PendingOrderController extends Controller
             $grandTotal += (float) $lineTotal;
         }
 
-        $primary = !empty($paymentSplits) ? $paymentSplits[0] : null;
+        $primary = $this->primaryPaymentSplit($paymentSplits);
 
         DB::beginTransaction();
         try {
@@ -641,7 +609,7 @@ class PendingOrderController extends Controller
         $this->validate($request, [
             'total_paid' => 'required|numeric',
             'pay_method' => 'nullable|array',
-            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account',
+            'pay_method.*' => 'nullable|string|in:cash,easypaisa,jazzcash,bank_account,discount,return',
             'pay_account' => 'nullable|array',
             'pay_amount' => 'nullable|array',
             'pay_amount.*' => 'nullable|numeric|min:0',
@@ -656,7 +624,7 @@ class PendingOrderController extends Controller
         }
         $paymentSplits = $paymentResult['splits'];
         $totalPaid = $paymentResult['total_paid'];
-        $primary = !empty($paymentSplits) ? $paymentSplits[0] : null;
+        $primary = $this->primaryPaymentSplit($paymentSplits);
 
         DB::beginTransaction();
         try {
@@ -863,69 +831,22 @@ class PendingOrderController extends Controller
      */
     protected function parseAndValidatePaymentSplits(Request $request)
     {
-        $methods = $request->input('pay_method', []);
-        $accounts = $request->input('pay_account', []);
-        $amounts = $request->input('pay_amount', []);
+        return PaymentHelper::validatePaymentSplits(
+            $request->input('pay_method', []),
+            $request->input('pay_account', []),
+            $request->input('pay_amount', [])
+        );
+    }
 
-        if (!is_array($methods)) {
-            $methods = [];
-        }
-        if (!is_array($accounts)) {
-            $accounts = [];
-        }
-        if (!is_array($amounts)) {
-            $amounts = [];
-        }
-
-        $splits = [];
-        $totalPaid = 0;
-        $count = max(count($methods), count($amounts));
-
-        for ($i = 0; $i < $count; $i++) {
-            $method = isset($methods[$i]) ? trim((string) $methods[$i]) : '';
-            $amountRaw = isset($amounts[$i]) ? $amounts[$i] : '';
-            $amount = is_numeric($amountRaw) ? (float) $amountRaw : 0;
-            $accountRaw = isset($accounts[$i]) ? $accounts[$i] : null;
-            $accountId = ($accountRaw === '' || $accountRaw === null) ? null : (int) $accountRaw;
-
-            if ($method === '' && $amount <= 0) {
-                continue;
+    protected function primaryPaymentSplit(array $splits)
+    {
+        foreach ($splits as $split) {
+            if (!PaymentHelper::isAdjustMethod($split['payment_method'] ?? '')) {
+                return $split;
             }
-
-            if ($method === '') {
-                return ['error' => 'Please select a payment method for each payment line.', 'splits' => [], 'total_paid' => 0];
-            }
-
-            if ($amount <= 0) {
-                return ['error' => 'Each payment line must have an amount greater than 0.', 'splits' => [], 'total_paid' => 0];
-            }
-
-            $needsAccount = in_array($method, ['easypaisa', 'jazzcash', 'bank_account'], true);
-            if ($needsAccount) {
-                if (!$accountId) {
-                    return ['error' => 'Please select the account for each non-cash payment.', 'splits' => [], 'total_paid' => 0];
-                }
-                $payment = Payment::active()->find($accountId);
-                if (!$payment || $payment->method !== $method) {
-                    return ['error' => 'Selected payment account is invalid.', 'splits' => [], 'total_paid' => 0];
-                }
-            } else {
-                $accountId = null;
-            }
-
-            $splits[] = [
-                'payment_method' => $method,
-                'payment_account' => $accountId,
-                'amount' => round($amount, 2),
-            ];
-            $totalPaid += $amount;
         }
 
-        return [
-            'error' => null,
-            'splits' => $splits,
-            'total_paid' => round($totalPaid, 2),
-        ];
+        return !empty($splits) ? $splits[0] : null;
     }
 
     protected function syncPaymentSplits(PendingOrder $order, array $splits)
@@ -999,6 +920,8 @@ class PendingOrderController extends Controller
             'easypaisa' => 'EasyPaisa',
             'jazzcash' => 'JazzCash',
             'bank_account' => 'Bank Account',
+            'discount' => 'Discount',
+            'return' => 'Return',
         ];
 
         if (!$method) {

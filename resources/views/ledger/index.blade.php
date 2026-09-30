@@ -84,7 +84,7 @@
         }
         #modal-form .ledger-pay-method-grid {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(5, 1fr);
             gap: 6px;
         }
         #modal-form .ledger-pay-method-btn {
@@ -122,9 +122,44 @@
         #modal-form .ledger-pay-method-btn[data-method="easypaisa"] .ledger-pay-icon { background: #00a651; }
         #modal-form .ledger-pay-method-btn[data-method="jazzcash"] .ledger-pay-icon { background: #d32f2f; }
         #modal-form .ledger-pay-method-btn[data-method="bank_account"] .ledger-pay-icon { background: #3c8dbc; }
+        #modal-form .ledger-pay-method-btn.ledger-adjust-btn .ledger-pay-icon { background: #f39c12; }
         #modal-form .ledger-pay-method-btn.is-selected {
             border-color: #00a65a;
             background: #f0fff6;
+        }
+        #modal-form .ledger-pay-method-btn.ledger-adjust-btn.is-selected {
+            border-color: #f39c12;
+            background: #fff8ee;
+        }
+        #modal-form .ledger-adjust-fields {
+            margin-top: 8px;
+            margin-bottom: 4px;
+        }
+        #modal-form .ledger-adjust-type-toggle {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        #modal-form .ledger-adjust-type-btn {
+            flex: 1;
+            min-height: 36px;
+            border: 1.5px solid #d8dde6;
+            border-radius: 8px;
+            background: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            color: #555;
+            cursor: pointer;
+        }
+        #modal-form .ledger-adjust-type-btn.is-active {
+            border-color: #f39c12;
+            background: #fff8ee;
+            color: #c87f0a;
+        }
+        @media (max-width: 480px) {
+            #modal-form .ledger-pay-method-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
         }
         #modal-form .ledger-pay-account-wrap {
             display: none;
@@ -137,6 +172,9 @@
             display: flex;
             flex-direction: column;
             gap: 6px;
+            max-height: 160px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
         }
         #modal-form .ledger-pay-account-btn {
             display: flex;
@@ -409,9 +447,27 @@
             margin: 8px;
             width: auto;
             max-width: 100%;
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+        }
+        .staff-ledger-modal .modal-content {
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+            overflow: hidden;
+            background: #fff;
+        }
+        /* Form wraps header/body/footer — flex must be on the form, not modal-content */
+        .staff-ledger-modal .modal-content > form {
+            display: flex;
+            flex-direction: column;
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+            min-height: 0;
+            margin: 0;
         }
         .staff-ledger-modal .modal-header {
             padding: 10px 12px;
+            flex-shrink: 0;
         }
         .staff-ledger-modal .modal-title {
             font-size: 16px;
@@ -419,9 +475,12 @@
         }
         .staff-ledger-modal .modal-body {
             padding: 8px 12px;
-            max-height: calc(100vh - 130px);
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: none;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
+            background: #fff;
         }
         .staff-ledger-modal .box-body {
             padding: 0;
@@ -472,6 +531,9 @@
         .staff-ledger-modal .modal-footer {
             padding: 8px 12px;
             text-align: right;
+            flex-shrink: 0;
+            border-top: 1px solid #e5e5e5;
+            background: #fff;
         }
         .staff-ledger-modal .modal-footer .btn {
             min-width: 96px;
@@ -974,11 +1036,27 @@
             return $('#entry_type').val() === 'charge' ? 'charge' : 'payment';
         }
 
+        function isLedgerAdjustMethod(method) {
+            return method === 'discount' || method === 'return';
+        }
+
+        function getLedgerAdjustType() {
+            var $active = $('#ledger-adjust-fields .ledger-adjust-type-btn.is-active');
+            return ($active.data('type') || 'discount');
+        }
+
+        function getLedgerAdjustAmount() {
+            if (!$('#ledger-adjust-btn').hasClass('is-selected')) {
+                return 0;
+            }
+            return parseFloat($('#ledger_adjust_amount').val()) || 0;
+        }
+
         function getVisibleLedgerAmount() {
             if (getLedgerEntryType() === 'charge') {
                 return parseFloat($('#ledger_amount_charge').val()) || 0;
             }
-            return parseFloat($('#ledger_amount_paid').val()) || 0;
+            return (parseFloat($('#ledger_amount_paid').val()) || 0) + getLedgerAdjustAmount();
         }
 
         function syncLedgerAmountFields() {
@@ -1028,7 +1106,8 @@
             }
             var due = parseFloat($('#current_due').val()) || 0;
             var paid = parseFloat($('#ledger_amount_paid').val()) || 0;
-            var remaining = due - paid;
+            var adjust = getLedgerAdjustAmount();
+            var remaining = due - paid - adjust;
             $('#ledger_remaining').val(remaining.toFixed(2));
 
             var $label = $('#ledger_remaining_label');
@@ -1178,6 +1257,8 @@
 
             function formatLedgerPayLabel(method, accountId) {
                 if (!method) return '';
+                if (method === 'discount') return 'Discount';
+                if (method === 'return') return 'Return';
                 var methods = (window.LEDGER_PAYMENT_OPTIONS.methods || []);
                 var label = method;
                 for (var m = 0; m < methods.length; m++) {
@@ -1224,12 +1305,32 @@
                 $wrap.addClass('is-visible');
             }
 
+            function updateLedgerAdjustLabel() {
+                var type = getLedgerAdjustType();
+                $('#ledger_adjust_amount_label').text(type === 'return' ? 'Return amount' : 'Discount amount');
+            }
+
+            function appendLedgerAdjustHidden($hidden) {
+                var amount = getLedgerAdjustAmount();
+                var type = getLedgerAdjustType();
+                if (amount > 0) {
+                    $hidden.append(
+                        '<input type="hidden" name="pay_method[]" value="' + type + '">' +
+                        '<input type="hidden" name="pay_account[]" value="">' +
+                        '<input type="hidden" name="pay_amount[]" value="' + amount + '">'
+                    );
+                }
+            }
+
             function rebuildLedgerPayHiddenInputs() {
                 var $hidden = $('#ledger-pay-hidden-inputs');
                 $hidden.empty();
 
                 if (isLedgerPaySplitMode()) {
                     (window.LEDGER_PAY_SPLITS || []).forEach(function (split) {
+                        if (isLedgerAdjustMethod(split.payment_method || '')) {
+                            return;
+                        }
                         var amount = parseFloat(split.amount) || 0;
                         $hidden.append(
                             '<input type="hidden" name="pay_method[]" value="' + (split.payment_method || '') + '">' +
@@ -1237,19 +1338,21 @@
                             '<input type="hidden" name="pay_amount[]" value="' + amount + '">'
                         );
                     });
+                    appendLedgerAdjustHidden($hidden);
                     return;
                 }
 
                 var method = $('#payment_method').val();
                 var account = $('#payment_account').val();
                 var paid = parseFloat($('#ledger_amount_paid').val()) || 0;
-                if (method && paid > 0) {
+                if (method && !isLedgerAdjustMethod(method) && paid > 0) {
                     $hidden.append(
                         '<input type="hidden" name="pay_method[]" value="' + method + '">' +
                         '<input type="hidden" name="pay_account[]" value="' + (method === 'cash' ? '' : (account || '')) + '">' +
                         '<input type="hidden" name="pay_amount[]" value="' + paid + '">'
                     );
                 }
+                appendLedgerAdjustHidden($hidden);
             }
 
             function renderLedgerPaySplitsList() {
@@ -1295,7 +1398,7 @@
                     if (!window.LEDGER_PAY_SPLITS.length && method && paid > 0) {
                         window.LEDGER_PAY_SPLITS.push({
                             payment_method: method,
-                            payment_account: method === 'cash' ? null : account,
+                            payment_account: method === 'cash' || isLedgerAdjustMethod(method) ? null : account,
                             amount: paid
                         });
                     }
@@ -1334,8 +1437,23 @@
                     $('#ledger-payment-section').show();
                 } else {
                     $('#ledger-payment-section').hide();
-                    resetLedgerPayment();
-                }
+                $('#payment_method, #payment_account').val('');
+                $('#ledger-pay-method-grid .ledger-pay-method-btn:not(.ledger-adjust-btn)').removeClass('is-selected');
+                $('#ledger-pay-account-wrap').removeClass('is-visible');
+                $('#ledger-pay-account-list').empty();
+                $('#ledger-pay-summary').removeClass('is-visible').text('');
+                window.LEDGER_PAY_SPLITS = [];
+                renderLedgerPaySplitsList();
+            }
+            };
+
+            window.resetLedgerAdjust = function () {
+                $('#ledger-adjust-btn').removeClass('is-selected');
+                $('#ledger_adjust_amount').val('');
+                $('#ledger-adjust-fields').hide();
+                $('#ledger-adjust-fields .ledger-adjust-type-btn').removeClass('is-active');
+                $('#ledger-adjust-fields .ledger-adjust-type-btn[data-type="discount"]').addClass('is-active');
+                updateLedgerAdjustLabel();
             };
 
             window.resetLedgerPayment = function () {
@@ -1346,20 +1464,49 @@
                 $('#ledger_amount_paid').prop('readonly', false);
                 $('#ledger_composer_pay_amount').val('');
                 $('#payment_method, #payment_account').val('');
-                $('#ledger-pay-method-grid .ledger-pay-method-btn').removeClass('is-selected');
+                $('#ledger-pay-method-grid .ledger-pay-method-btn:not(.ledger-adjust-btn)').removeClass('is-selected');
                 $('#ledger-pay-account-wrap').removeClass('is-visible');
                 $('#ledger-pay-account-list').empty();
                 $('#ledger-pay-summary').removeClass('is-visible').text('');
                 $('#ledger-pay-splits-list').empty();
                 $('#ledger-pay-hidden-inputs').empty();
+                window.resetLedgerAdjust();
             };
+
+            function setLedgerAdjustMode(on, type, amount) {
+                $('#ledger-adjust-btn').toggleClass('is-selected', !!on);
+                $('#ledger-adjust-fields').toggle(!!on);
+                if (!on) {
+                    $('#ledger_adjust_amount').val('');
+                } else {
+                    if (type) {
+                        $('#ledger-adjust-fields .ledger-adjust-type-btn').removeClass('is-active');
+                        $('#ledger-adjust-fields .ledger-adjust-type-btn[data-type="' + type + '"]').addClass('is-active');
+                        updateLedgerAdjustLabel();
+                    }
+                    if (amount != null && amount !== '') {
+                        $('#ledger_adjust_amount').val(parseFloat(amount) || amount);
+                    }
+                }
+                updateLedgerRemaining();
+                syncLedgerAmountFields();
+                rebuildLedgerPayHiddenInputs();
+            }
 
             function setLedgerPaymentMethod(methodId, accountId) {
                 methodId = methodId || '';
                 accountId = accountId || '';
+                if (isLedgerAdjustMethod(methodId)) {
+                    methodId = '';
+                    accountId = '';
+                }
+                var adjustOn = $('#ledger-adjust-btn').hasClass('is-selected');
                 $('#payment_method').val(methodId);
                 $('#payment_account').val(methodId === 'cash' ? '' : accountId);
                 $('#ledger-pay-method-grid .ledger-pay-method-btn').removeClass('is-selected');
+                if (adjustOn) {
+                    $('#ledger-adjust-btn').addClass('is-selected');
+                }
                 if (methodId) {
                     $('#ledger-pay-method-grid .ledger-pay-method-btn[data-method="' + methodId + '"]').addClass('is-selected');
                 }
@@ -1411,7 +1558,7 @@
 
                 window.LEDGER_PAY_SPLITS.push({
                     payment_method: method,
-                    payment_account: method === 'cash' ? null : account,
+                    payment_account: method === 'cash' || isLedgerAdjustMethod(method) ? null : account,
                     amount: amount
                 });
                 syncLedgerPaidFromSplits();
@@ -1420,11 +1567,13 @@
             }
 
             function validateLedgerPayment() {
-                var amount = getVisibleLedgerAmount();
+                var paid = parseFloat($('#ledger_amount_paid').val()) || 0;
+                var adjust = getLedgerAdjustAmount();
                 var isCharge = getLedgerEntryType() === 'charge';
 
                 if (isCharge) {
-                    if (amount <= 0) {
+                    var chargeAmount = parseFloat($('#ledger_amount_charge').val()) || 0;
+                    if (chargeAmount <= 0) {
                         swal('Amount', 'Please enter a charge amount.', 'warning');
                         return false;
                     }
@@ -1435,44 +1584,54 @@
                     return true;
                 }
 
+                if ($('#ledger-adjust-btn').hasClass('is-selected') && adjust <= 0) {
+                    swal('Adjust', 'Enter amount, or turn off Adjust.', 'warning');
+                    return false;
+                }
+
+                if (paid <= 0 && adjust <= 0) {
+                    swal('Amount', 'Please enter amount paid and/or an adjustment.', 'warning');
+                    return false;
+                }
+
                 if (isLedgerPaySplitMode()) {
-                    if ($('#payment_method').val() || (parseFloat($('#ledger_composer_pay_amount').val()) || 0) > 0) {
-                        swal('Add payment', 'Tap “Add this payment” first, or clear the selection.', 'warning');
-                        return false;
-                    }
-                    if (!(window.LEDGER_PAY_SPLITS || []).length) {
-                        swal('Split payment', 'Add at least one payment, or turn off Split payment.', 'warning');
-                        return false;
-                    }
-                    for (var i = 0; i < window.LEDGER_PAY_SPLITS.length; i++) {
-                        var s = window.LEDGER_PAY_SPLITS[i];
-                        if (!s.payment_method || !(parseFloat(s.amount) > 0)) {
-                            swal('Payment split', 'Each payment must have a method and amount.', 'warning');
+                    if (paid > 0) {
+                        if ($('#payment_method').val() || (parseFloat($('#ledger_composer_pay_amount').val()) || 0) > 0) {
+                            swal('Add payment', 'Tap “Add this payment” first, or clear the selection.', 'warning');
                             return false;
                         }
-                        if (ledgerMethodNeedsAccount(s.payment_method) && !s.payment_account) {
-                            swal('Payment account', 'Please select the account for each non-cash payment.', 'warning');
+                        if (!(window.LEDGER_PAY_SPLITS || []).length) {
+                            swal('Split payment', 'Add at least one payment, or turn off Split payment.', 'warning');
                             return false;
+                        }
+                        for (var i = 0; i < window.LEDGER_PAY_SPLITS.length; i++) {
+                            var s = window.LEDGER_PAY_SPLITS[i];
+                            if (!s.payment_method || isLedgerAdjustMethod(s.payment_method) || !(parseFloat(s.amount) > 0)) {
+                                swal('Payment split', 'Each payment must have a method and amount.', 'warning');
+                                return false;
+                            }
+                            if (ledgerMethodNeedsAccount(s.payment_method) && !s.payment_account) {
+                                swal('Payment account', 'Please select the account for each non-cash payment.', 'warning');
+                                return false;
+                            }
                         }
                     }
                     rebuildLedgerPayHiddenInputs();
                     return true;
                 }
 
-                if (amount <= 0) {
-                    swal('Amount', 'Please enter amount paid.', 'warning');
-                    return false;
+                if (paid > 0) {
+                    var method = $('#payment_method').val();
+                    if (!method || isLedgerAdjustMethod(method)) {
+                        swal('Payment method', 'Please select how payment was received.', 'warning');
+                        return false;
+                    }
+                    if (ledgerMethodNeedsAccount(method) && !$('#payment_account').val()) {
+                        swal('Payment account', 'Please select the account that received the payment.', 'warning');
+                        return false;
+                    }
                 }
 
-                var method = $('#payment_method').val();
-                if (!method) {
-                    swal('Payment method', 'Please select how payment was received.', 'warning');
-                    return false;
-                }
-                if (ledgerMethodNeedsAccount(method) && !$('#payment_account').val()) {
-                    swal('Payment account', 'Please select the account that received the payment.', 'warning');
-                    return false;
-                }
                 rebuildLedgerPayHiddenInputs();
                 return true;
             }
@@ -1487,10 +1646,36 @@
                 if (!isLedgerPaySplitMode()) {
                     window.toggleLedgerPaymentSection();
                     rebuildLedgerPayHiddenInputs();
+                } else {
+                    updateLedgerRemaining();
                 }
             });
 
-            $(document).on('click', '#ledger-pay-method-grid .ledger-pay-method-btn', function () {
+            $(document).on('click', '#ledger-adjust-btn', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var turnOn = !$(this).hasClass('is-selected');
+                setLedgerAdjustMode(turnOn);
+                if (turnOn) {
+                    $('#ledger_adjust_amount').focus();
+                }
+            });
+
+            $(document).on('click', '#ledger-adjust-fields .ledger-adjust-type-btn', function (e) {
+                e.preventDefault();
+                $('#ledger-adjust-fields .ledger-adjust-type-btn').removeClass('is-active');
+                $(this).addClass('is-active');
+                updateLedgerAdjustLabel();
+                rebuildLedgerPayHiddenInputs();
+            });
+
+            $(document).on('input', '#ledger_adjust_amount', function () {
+                updateLedgerRemaining();
+                syncLedgerAmountFields();
+                rebuildLedgerPayHiddenInputs();
+            });
+
+            $(document).on('click', '#ledger-pay-method-grid .ledger-pay-method-btn:not(.ledger-adjust-btn)', function () {
                 var method = $(this).data('method');
                 var previous = $('#payment_method').val();
                 setLedgerPaymentMethod(method, method === previous ? $('#payment_account').val() : '');

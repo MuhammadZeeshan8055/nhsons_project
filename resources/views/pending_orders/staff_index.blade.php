@@ -581,8 +581,9 @@
         function updateTotalRemaining() {
             var grandTotal = parseFloat($('#grand-total').text().trim()) || 0;
             var totalPaid = parseFloat($('#total_paid').val()) || 0;
+            var adjust = (typeof getSaleAdjustAmount === 'function') ? getSaleAdjustAmount() : 0;
             var totalDue = parseFloat($('#total_due').val()) || 0;
-            $('#total_remaining').val(((grandTotal - totalPaid) + totalDue).toFixed(2));
+            $('#total_remaining').val(((grandTotal - totalPaid - adjust) + totalDue).toFixed(2));
         }
 
         function updateGrandTotal() {

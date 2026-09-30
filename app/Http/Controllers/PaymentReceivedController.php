@@ -84,6 +84,9 @@ class PaymentReceivedController extends Controller
 
             foreach ($splits as $split) {
                 $paymentMethod = $split->payment_method;
+                if (PaymentHelper::isAdjustMethod($paymentMethod)) {
+                    continue;
+                }
                 if ($method !== '' && $method !== null && $paymentMethod !== $method) {
                     continue;
                 }
@@ -142,6 +145,9 @@ class PaymentReceivedController extends Controller
 
             foreach ($splits as $split) {
                 $paymentMethod = $split->payment_method ?: 'cash';
+                if (PaymentHelper::isAdjustMethod($paymentMethod)) {
+                    continue;
+                }
                 if ($method !== '' && $method !== null && $paymentMethod !== $method) {
                     continue;
                 }

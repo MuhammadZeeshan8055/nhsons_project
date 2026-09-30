@@ -924,7 +924,7 @@ class ProductKeluarController extends Controller
         // Independent of sale orders: a salesperson may only have ledger collections
         // in the date range (no bills), and those must still appear on this page.
         try {
-            $otherPaymentsQuery = Ledger::with(['customer', 'salesman'])
+            $otherPaymentsQuery = Ledger::with(['customer', 'salesman', 'paymentSplits'])
                 ->where('amount_paid', '>', 0)
                 ->where(function ($q) {
                     $q->whereNull('bill_number')->orWhere('bill_number', '');
@@ -971,15 +971,33 @@ class ProductKeluarController extends Controller
                             if (!$customer) return null;
 
                             $transactions = $customerLedgers->map(function ($ledger) {
+                                $received = 0;
+                                $splits = PaymentHelper::splitsForLedger($ledger);
+                                if ($splits->isNotEmpty()) {
+                                    foreach ($splits as $split) {
+                                        if (!PaymentHelper::isAdjustMethod($split->payment_method ?? '')) {
+                                            $received += (float) $split->amount;
+                                        }
+                                    }
+                                } else {
+                                    $received = (float) $ledger->amount_paid;
+                                }
+
                                 return [
                                     'transaction_date' => $ledger->transaction_date,
-                                    'amount_paid'      => $ledger->amount_paid,
+                                    'amount_paid'      => $received,
                                     'description'      => $ledger->description ?? null,
                                     'payment_method'   => $ledger->payment_method ?? null
                                 ];
+                            })->filter(function ($tx) {
+                                return (float) $tx['amount_paid'] > 0;
                             })->values();
 
-                            $totalAmount = $customerLedgers->sum('amount_paid');
+                            if ($transactions->isEmpty()) {
+                                return null;
+                            }
+
+                            $totalAmount = $transactions->sum('amount_paid');
 
                             return [
                                 'customer_id'   => $customer->id,
@@ -1060,6 +1078,10 @@ class ProductKeluarController extends Controller
                 }
 
                 $paymentMethod = $paymentMethod ?: 'cash';
+                if (PaymentHelper::isAdjustMethod($paymentMethod)) {
+                    return;
+                }
+
                 $groupKey = $paymentMethod === 'cash'
                     ? 'cash'
                     : $paymentMethod . ':' . ($accountId ?: 'none');
@@ -1138,12 +1160,18 @@ class ProductKeluarController extends Controller
                 $ledgerSummaryQuery->whereNotNull('salesman_id');
             }
 
-            foreach ($ledgerSummaryQuery->get() as $ledger) {
-                $addToSummary(
-                    $ledger->payment_method,
-                    $ledger->payment_account,
-                    $ledger->amount_paid
-                );
+            foreach ($ledgerSummaryQuery->with('paymentSplits')->get() as $ledger) {
+                $splits = PaymentHelper::splitsForLedger($ledger);
+                if ($splits->isEmpty()) {
+                    continue;
+                }
+                foreach ($splits as $split) {
+                    $addToSummary(
+                        $split->payment_method,
+                        $split->payment_account,
+                        $split->amount
+                    );
+                }
             }
 
             $rows = array_values($summaryMap);
@@ -1173,6 +1201,79 @@ class ProductKeluarController extends Controller
         } catch (\Exception $e) {
             \Log::error('Error building payment summary: ' . $e->getMessage());
         }
+
+        // ====== DISCOUNT / RETURN ADJUSTMENTS ======
+        $discountAmounts = collect([]);
+        $returnAmounts = collect([]);
+
+        try {
+            $salespersonFilter = ($request->has('salesperson') && !empty($request->salesperson))
+                ? $request->salesperson
+                : null;
+
+            $pushAdjust = function ($type, $customerName, $amount, $label = null) use (&$discountAmounts, &$returnAmounts) {
+                $amount = (float) $amount;
+                if ($amount <= 0) {
+                    return;
+                }
+                $row = [
+                    'customer_name' => $customerName ?: 'Unknown',
+                    'label' => $label,
+                    'amount' => round($amount, 2),
+                ];
+                if ($type === 'return') {
+                    $returnAmounts->push($row);
+                } else {
+                    $discountAmounts->push($row);
+                }
+            };
+
+            $adjustOrderQuery = PendingOrder::with(['customer', 'paymentSplits'])
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('tanggal', '>=', $fromDate)
+                ->whereDate('tanggal', '<=', $toDate);
+
+            if ($salespersonFilter) {
+                $adjustOrderQuery->where('user_id', $salespersonFilter);
+            }
+
+            foreach ($adjustOrderQuery->get() as $order) {
+                $customerName = optional($order->customer)->nama ?: 'Unknown';
+                $billLabel = $order->bill_number ? ('Bill #' . $order->bill_number) : null;
+                foreach ($order->paymentSplits as $split) {
+                    $method = $split->payment_method ?? '';
+                    if ($method === 'discount' || $method === 'return') {
+                        $pushAdjust($method, $customerName, $split->amount, $billLabel);
+                    }
+                }
+            }
+
+            $adjustLedgerQuery = Ledger::with(['customer', 'paymentSplits'])
+                ->where(function ($q) {
+                    $q->whereNull('bill_number')->orWhere('bill_number', '');
+                });
+            LedgerHelper::applyDateFilter($adjustLedgerQuery, $fromDate, $toDate);
+
+            if ($salespersonFilter) {
+                $adjustLedgerQuery->where('salesman_id', $salespersonFilter);
+            } else {
+                $adjustLedgerQuery->whereNotNull('salesman_id');
+            }
+
+            foreach ($adjustLedgerQuery->get() as $ledger) {
+                $customerName = optional($ledger->customer)->nama ?: 'Unknown';
+                $billLabel = !empty($ledger->bill_number) ? ('Bill #' . $ledger->bill_number) : null;
+                $splits = PaymentHelper::splitsForLedger($ledger);
+                foreach ($splits as $split) {
+                    $method = $split->payment_method ?? '';
+                    if ($method === 'discount' || $method === 'return') {
+                        $pushAdjust($method, $customerName, $split->amount, $billLabel);
+                    }
+                }
+            }
+        } catch (\Exception $e) {
+            \Log::error('Error fetching discount/return amounts: ' . $e->getMessage());
+        }
     
         return response()->json([
             'data' => $salesData,
@@ -1180,6 +1281,8 @@ class ProductKeluarController extends Controller
             'receive_amounts' => $receiveAmounts,
             'other_payments' => $otherPayments,
             'payment_summary' => $paymentSummary,
+            'discount_amounts' => $discountAmounts->values(),
+            'return_amounts' => $returnAmounts->values(),
         ]);
     }
 

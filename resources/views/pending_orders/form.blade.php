@@ -348,7 +348,7 @@
     }
     #modal-form .pay-method-grid {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
         gap: 6px;
     }
     #modal-form .pay-method-btn {
@@ -386,9 +386,14 @@
     #modal-form .pay-method-btn[data-method="easypaisa"] .pay-icon { background: #00a651; }
     #modal-form .pay-method-btn[data-method="jazzcash"] .pay-icon { background: #d32f2f; }
     #modal-form .pay-method-btn[data-method="bank_account"] .pay-icon { background: #3c8dbc; }
+    #modal-form .pay-method-btn.so-adjust-btn .pay-icon { background: #f39c12; }
     #modal-form .pay-method-btn.is-selected {
         border-color: #00a65a;
         background: #f0fff6;
+    }
+    #modal-form .pay-method-btn.so-adjust-btn.is-selected {
+        border-color: #f39c12;
+        background: #fff8ee;
     }
     #modal-form .pay-account-wrap {
         display: none;
@@ -501,6 +506,31 @@
         margin: 6px 0 0;
         font-size: 11px;
         color: #888;
+    }
+    #modal-form .so-adjust-fields {
+        margin-top: 8px;
+        margin-bottom: 4px;
+    }
+    #modal-form .so-adjust-type-toggle {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    #modal-form .so-adjust-type-btn {
+        flex: 1;
+        min-height: 36px;
+        border: 1.5px solid #d8dde6;
+        border-radius: 8px;
+        background: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        color: #555;
+        cursor: pointer;
+    }
+    #modal-form .so-adjust-type-btn.is-active {
+        border-color: #f39c12;
+        background: #fff8ee;
+        color: #c87f0a;
     }
 
     @media (min-width: 992px) {
@@ -694,6 +724,20 @@
                                         <span>{{ $method['label'] }}</span>
                                     </button>
                                 @endforeach
+                                <button type="button" class="pay-method-btn so-adjust-btn" id="so-adjust-btn">
+                                    <span class="pay-icon">±</span>
+                                    <span>Adjust</span>
+                                </button>
+                            </div>
+
+                            <div class="so-adjust-fields" id="so-adjust-fields" style="display:none;">
+                                <label class="so-label">Type</label>
+                                <div class="so-adjust-type-toggle">
+                                    <button type="button" class="so-adjust-type-btn is-active" data-type="discount">Discount</button>
+                                    <button type="button" class="so-adjust-type-btn" data-type="return">Return</button>
+                                </div>
+                                <label class="so-label" for="so_adjust_amount" id="so_adjust_amount_label">Discount amount</label>
+                                <input type="text" class="form-control" id="so_adjust_amount" placeholder="e.g. 500" inputmode="decimal">
                             </div>
 
                             <div class="pay-account-wrap" id="pay-account-wrap">
@@ -764,7 +808,13 @@
 <script>
     window.PAYMENT_OPTIONS = @json($paymentOptions ?? ['methods' => [], 'accounts' => []]);
 
+    function isSaleAdjustMethod(methodId) {
+        return methodId === 'discount' || methodId === 'return';
+    }
+
     function paymentMethodLabel(methodId) {
+        if (methodId === 'discount') return 'Discount';
+        if (methodId === 'return') return 'Return';
         var methods = (window.PAYMENT_OPTIONS && window.PAYMENT_OPTIONS.methods) || [];
         for (var i = 0; i < methods.length; i++) {
             if (methods[i].id === methodId) return methods[i].label;
@@ -848,6 +898,60 @@
         return methodId === 'easypaisa' || methodId === 'jazzcash' || methodId === 'bank_account';
     }
 
+    function getSaleAdjustType() {
+        var $active = $('#so-adjust-fields .so-adjust-type-btn.is-active');
+        return ($active.data('type') || 'discount');
+    }
+
+    function updateSaleAdjustLabel() {
+        var type = getSaleAdjustType();
+        $('#so_adjust_amount_label').text(type === 'return' ? 'Return amount' : 'Discount amount');
+    }
+
+    function getSaleAdjustAmount() {
+        if (!$('#so-adjust-btn').hasClass('is-selected')) {
+            return 0;
+        }
+        return parseFloat($('#so_adjust_amount').val()) || 0;
+    }
+
+    function setSaleAdjust(on, type, amount) {
+        $('#so-adjust-btn').toggleClass('is-selected', !!on);
+        $('#so-adjust-fields').toggle(!!on);
+        if (!on) {
+            $('#so_adjust_amount').val('');
+        } else {
+            if (type) {
+                $('#so-adjust-fields .so-adjust-type-btn').removeClass('is-active');
+                $('#so-adjust-fields .so-adjust-type-btn[data-type="' + type + '"]').addClass('is-active');
+                updateSaleAdjustLabel();
+            }
+            if (amount != null && amount !== '') {
+                $('#so_adjust_amount').val(parseFloat(amount) || amount);
+            }
+        }
+        if (typeof updateTotalRemaining === 'function') {
+            updateTotalRemaining();
+        }
+        rebuildPayHiddenInputs();
+    }
+
+    function resetSaleAdjust() {
+        setSaleAdjust(false, 'discount', '');
+    }
+
+    function appendSaleAdjustHidden($hidden) {
+        var amount = getSaleAdjustAmount();
+        var type = getSaleAdjustType();
+        if (amount > 0) {
+            $hidden.append(
+                '<input type="hidden" name="pay_method[]" value="' + type + '">' +
+                '<input type="hidden" name="pay_account[]" value="">' +
+                '<input type="hidden" name="pay_amount[]" value="' + amount + '">'
+            );
+        }
+    }
+
     window.PAY_SPLITS = [];
     window.PAY_SPLIT_MODE = false;
 
@@ -862,11 +966,10 @@
         $('#total_paid').prop('readonly', window.PAY_SPLIT_MODE);
 
         if (window.PAY_SPLIT_MODE) {
-            // Move current single selection into splits if Paid > 0 and no splits yet
             var method = $('#payment_method').val();
             var account = $('#payment_account').val();
             var paid = parseFloat($('#total_paid').val()) || 0;
-            if (!window.PAY_SPLITS.length && method && paid > 0) {
+            if (!window.PAY_SPLITS.length && method && !isSaleAdjustMethod(method) && paid > 0) {
                 window.PAY_SPLITS.push({
                     payment_method: method,
                     payment_account: method === 'cash' ? null : account,
@@ -876,7 +979,6 @@
             syncPaidFromSplits();
             updateSimplePaySummary();
         } else {
-            // Collapse to first split / keep current tile selection
             if (window.PAY_SPLITS.length) {
                 var first = window.PAY_SPLITS[0];
                 var sum = 0;
@@ -939,9 +1041,13 @@
     function setSimplePaymentSelection(methodId, accountId) {
         methodId = methodId || '';
         accountId = accountId || '';
+        if (isSaleAdjustMethod(methodId)) {
+            methodId = '';
+            accountId = '';
+        }
         $('#payment_method').val(methodId);
         $('#payment_account').val(methodId === 'cash' ? '' : accountId);
-        $('#pay-method-grid .pay-method-btn').removeClass('is-selected');
+        $('#pay-method-grid .pay-method-btn:not(.so-adjust-btn)').removeClass('is-selected');
         if (methodId) {
             $('#pay-method-grid .pay-method-btn[data-method="' + methodId + '"]').addClass('is-selected');
         }
@@ -963,6 +1069,9 @@
 
         if (isPaySplitMode()) {
             (window.PAY_SPLITS || []).forEach(function (split) {
+                if (isSaleAdjustMethod(split.payment_method || '')) {
+                    return;
+                }
                 var amount = parseFloat(split.amount) || 0;
                 $hidden.append(
                     '<input type="hidden" name="pay_method[]" value="' + (split.payment_method || '') + '">' +
@@ -970,19 +1079,21 @@
                     '<input type="hidden" name="pay_amount[]" value="' + amount + '">'
                 );
             });
+            appendSaleAdjustHidden($hidden);
             return;
         }
 
         var method = $('#payment_method').val();
         var account = $('#payment_account').val();
         var paid = parseFloat($('#total_paid').val()) || 0;
-        if (method && paid > 0) {
+        if (method && !isSaleAdjustMethod(method) && paid > 0) {
             $hidden.append(
                 '<input type="hidden" name="pay_method[]" value="' + method + '">' +
                 '<input type="hidden" name="pay_account[]" value="' + (method === 'cash' ? '' : (account || '')) + '">' +
                 '<input type="hidden" name="pay_amount[]" value="' + paid + '">'
             );
         }
+        appendSaleAdjustHidden($hidden);
     }
 
     function syncPaidFromSplits() {
@@ -991,6 +1102,9 @@
         }
         var total = 0;
         (window.PAY_SPLITS || []).forEach(function (s) {
+            if (isSaleAdjustMethod(s.payment_method || '')) {
+                return;
+            }
             total += parseFloat(s.amount) || 0;
         });
         $('#total_paid').val(total ? total.toFixed(2) : '0');
@@ -1005,6 +1119,9 @@
         $list.empty();
 
         (window.PAY_SPLITS || []).forEach(function (split, index) {
+            if (isSaleAdjustMethod(split.payment_method || '')) {
+                return;
+            }
             var label = formatPaymentReceived(split.payment_method, split.payment_account);
             var amount = parseFloat(split.amount) || 0;
             $list.append(
@@ -1022,7 +1139,7 @@
         var account = $('#payment_account').val();
         var amount = parseFloat($('#composer_pay_amount').val()) || 0;
 
-        if (!method) {
+        if (!method || isSaleAdjustMethod(method)) {
             swal('Payment method', 'Please select how payment was received.', 'warning');
             return;
         }
@@ -1051,6 +1168,7 @@
         setSimplePaymentSelection('', '');
         $('#composer_pay_amount').val('');
         $('#total_paid').val('');
+        resetSaleAdjust();
         renderPaySplitsList();
         rebuildPayHiddenInputs();
         if (typeof updateTotalRemaining === 'function') {
@@ -1073,10 +1191,25 @@
     }
 
     function setPaymentSplits(splits) {
+        var moneySplits = [];
+        var adjustAmount = 0;
+        var adjustType = 'discount';
+        (splits || []).forEach(function (split) {
+            var m = split.payment_method || '';
+            if (isSaleAdjustMethod(m)) {
+                adjustAmount += parseFloat(split.amount) || 0;
+                adjustType = m;
+            } else {
+                moneySplits.push(split);
+            }
+        });
+
+        setSaleAdjust(adjustAmount > 0, adjustType, adjustAmount > 0 ? adjustAmount : '');
+
         window.PAY_SPLITS = [];
-        if (splits && splits.length > 1) {
+        if (moneySplits.length > 1) {
             setPaySplitMode(true);
-            splits.forEach(function (split) {
+            moneySplits.forEach(function (split) {
                 window.PAY_SPLITS.push({
                     payment_method: split.payment_method,
                     payment_account: split.payment_account,
@@ -1089,11 +1222,12 @@
         }
 
         setPaySplitMode(false);
-        if (splits && splits.length === 1) {
-            setSimplePaymentSelection(splits[0].payment_method, splits[0].payment_account);
-            $('#total_paid').val(splits[0].amount != null ? splits[0].amount : '');
+        if (moneySplits.length === 1) {
+            setSimplePaymentSelection(moneySplits[0].payment_method, moneySplits[0].payment_account);
+            $('#total_paid').val(moneySplits[0].amount != null ? moneySplits[0].amount : '');
         } else {
             setSimplePaymentSelection('', '');
+            $('#total_paid').val(adjustAmount > 0 ? '0' : '');
         }
         rebuildPayHiddenInputs();
         if (typeof updateTotalRemaining === 'function') {
@@ -1103,38 +1237,45 @@
 
     function validatePaymentSelectionClient() {
         var totalPaid = parseFloat($('#total_paid').val()) || 0;
+        var adjust = getSaleAdjustAmount();
+
+        if ($('#so-adjust-btn').hasClass('is-selected') && adjust <= 0) {
+            swal('Adjust', 'Enter amount, or turn off Adjust.', 'warning');
+            return false;
+        }
 
         if (isPaySplitMode()) {
-            if ($('#payment_method').val() || (parseFloat($('#composer_pay_amount').val()) || 0) > 0) {
-                swal('Add payment', 'Tap “Add this payment” first, or clear the selection.', 'warning');
-                return false;
-            }
-            if (totalPaid > 0 && !(window.PAY_SPLITS || []).length) {
-                swal('Split payment', 'Add at least one payment, or turn off Split payment.', 'warning');
-                return false;
-            }
-            for (var i = 0; i < (window.PAY_SPLITS || []).length; i++) {
-                var s = window.PAY_SPLITS[i];
-                if (!s.payment_method || !(parseFloat(s.amount) > 0)) {
-                    swal('Payment split', 'Each payment must have a method and amount.', 'warning');
+            if (totalPaid > 0) {
+                if ($('#payment_method').val() || (parseFloat($('#composer_pay_amount').val()) || 0) > 0) {
+                    swal('Add payment', 'Tap “Add this payment” first, or clear the selection.', 'warning');
                     return false;
                 }
-                if (methodNeedsAccount(s.payment_method) && !s.payment_account) {
-                    swal('Payment account', 'Please select the account for each non-cash payment.', 'warning');
+                if (!(window.PAY_SPLITS || []).length) {
+                    swal('Split payment', 'Add at least one payment, or turn off Split payment.', 'warning');
                     return false;
+                }
+                for (var i = 0; i < (window.PAY_SPLITS || []).length; i++) {
+                    var s = window.PAY_SPLITS[i];
+                    if (!s.payment_method || isSaleAdjustMethod(s.payment_method) || !(parseFloat(s.amount) > 0)) {
+                        swal('Payment split', 'Each payment must have a method and amount.', 'warning');
+                        return false;
+                    }
+                    if (methodNeedsAccount(s.payment_method) && !s.payment_account) {
+                        swal('Payment account', 'Please select the account for each non-cash payment.', 'warning');
+                        return false;
+                    }
                 }
             }
             rebuildPayHiddenInputs();
             return true;
         }
 
-        // Simple mode (normal case)
         if (totalPaid <= 0) {
             rebuildPayHiddenInputs();
             return true;
         }
         var method = $('#payment_method').val();
-        if (!method) {
+        if (!method || isSaleAdjustMethod(method)) {
             swal('Payment method', 'Please select how payment was received.', 'warning');
             return false;
         }
@@ -1151,7 +1292,32 @@
             setPaySplitMode($(this).is(':checked'));
         });
 
-        $(document).off('click.payMethod').on('click.payMethod', '#pay-method-grid .pay-method-btn', function () {
+        $(document).off('click.soAdjustBtn').on('click.soAdjustBtn', '#so-adjust-btn', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var turnOn = !$(this).hasClass('is-selected');
+            setSaleAdjust(turnOn, getSaleAdjustType(), turnOn ? $('#so_adjust_amount').val() : '');
+            if (turnOn) {
+                $('#so_adjust_amount').focus();
+            }
+        });
+
+        $(document).off('click.soAdjustType').on('click.soAdjustType', '#so-adjust-fields .so-adjust-type-btn', function (e) {
+            e.preventDefault();
+            $('#so-adjust-fields .so-adjust-type-btn').removeClass('is-active');
+            $(this).addClass('is-active');
+            updateSaleAdjustLabel();
+            rebuildPayHiddenInputs();
+        });
+
+        $(document).off('input.soAdjustAmount').on('input.soAdjustAmount', '#so_adjust_amount', function () {
+            if (typeof updateTotalRemaining === 'function') {
+                updateTotalRemaining();
+            }
+            rebuildPayHiddenInputs();
+        });
+
+        $(document).off('click.payMethod').on('click.payMethod', '#pay-method-grid .pay-method-btn:not(.so-adjust-btn)', function () {
             var method = $(this).data('method');
             var previous = $('#payment_method').val();
             setSimplePaymentSelection(method, method === previous ? $('#payment_account').val() : '');
