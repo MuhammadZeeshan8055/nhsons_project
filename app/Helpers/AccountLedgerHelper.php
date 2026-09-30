@@ -201,40 +201,57 @@ class AccountLedgerHelper
         }
     }
 
-    /** Auto IN when a ledger collection is saved. */
+    /** Auto IN when a ledger collection is saved (supports split payments). */
     public static function syncFromLedger($ledger)
     {
-        $amount = (float) $ledger->amount_paid;
-        if ($amount <= 0) {
-            return;
+        $oldRows = AccountLedger::where('source', 'ledger')
+            ->where('source_id', $ledger->id)
+            ->get();
+
+        $touched = [];
+        foreach ($oldRows as $row) {
+            $touched[] = $row->payment_id;
         }
 
-        $paymentId = self::resolvePaymentId($ledger->payment_method, $ledger->payment_account);
-        if ($paymentId === false) {
-            return;
-        }
-
-        // Replace if this ledger was saved again somehow
         AccountLedger::where('source', 'ledger')
             ->where('source_id', $ledger->id)
             ->delete();
 
-        AccountLedger::create([
-            'payment_id' => $paymentId,
-            'type' => 'in',
-            'amount' => $amount,
-            'balance_after' => 0,
-            'description' => $ledger->description
-                ? $ledger->description
-                : ('Ledger payment #' . $ledger->id),
-            'reference' => $ledger->bill_number ?: null,
-            'source' => 'ledger',
-            'source_id' => $ledger->id,
-            'transaction_date' => $ledger->transaction_date ?: date('Y-m-d'),
-            'created_by' => Auth::id() ?: null,
-        ]);
+        $ledger->load('paymentSplits');
+        $splits = PaymentHelper::splitsForLedger($ledger);
 
-        self::rebuild($paymentId);
+        foreach ($splits as $split) {
+            $amount = (float) $split->amount;
+            if ($amount <= 0) {
+                continue;
+            }
+
+            $paymentId = self::resolvePaymentId($split->payment_method, $split->payment_account);
+            if ($paymentId === false) {
+                continue;
+            }
+
+            AccountLedger::create([
+                'payment_id' => $paymentId,
+                'type' => 'in',
+                'amount' => $amount,
+                'balance_after' => 0,
+                'description' => $ledger->description
+                    ? $ledger->description
+                    : ('Ledger payment #' . $ledger->id),
+                'reference' => $ledger->bill_number ?: null,
+                'source' => 'ledger',
+                'source_id' => $ledger->id,
+                'transaction_date' => $ledger->transaction_date ?: date('Y-m-d'),
+                'created_by' => Auth::id() ?: null,
+            ]);
+
+            $touched[] = $paymentId;
+        }
+
+        foreach (array_unique($touched, SORT_REGULAR) as $paymentId) {
+            self::rebuild($paymentId);
+        }
     }
 
     /** Cash + all payment option accounts with balances (for the list page). */

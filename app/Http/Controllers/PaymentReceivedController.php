@@ -48,7 +48,7 @@ class PaymentReceivedController extends Controller
 
         // Standalone ledger payments only — entries with a bill_number are already
         // counted via sale orders (pending/approved) and would duplicate totals.
-        $ledgerQuery = Ledger::with(['customer', 'salesman'])
+        $ledgerQuery = Ledger::with(['customer', 'salesman', 'paymentSplits'])
             ->where('amount_paid', '>', 0)
             ->where(function ($q) {
                 $q->whereNull('bill_number')->orWhere('bill_number', '');
@@ -135,54 +135,61 @@ class PaymentReceivedController extends Controller
         }
 
         foreach ($ledgerEntries as $ledger) {
-            $paymentMethod = $ledger->payment_method ?: 'cash';
-            if ($method !== '' && $method !== null && $paymentMethod !== $method) {
+            $splits = PaymentHelper::splitsForLedger($ledger);
+            if ($splits->isEmpty()) {
                 continue;
             }
 
-            $accountId = $ledger->payment_account;
-            $groupKey = $paymentMethod === 'cash'
-                ? 'cash'
-                : $paymentMethod . ':' . ($accountId ?: 'none');
+            foreach ($splits as $split) {
+                $paymentMethod = $split->payment_method ?: 'cash';
+                if ($method !== '' && $method !== null && $paymentMethod !== $method) {
+                    continue;
+                }
 
-            $accountLabel = 'Cash';
-            if ($paymentMethod !== 'cash') {
-                $payment = $accountId && isset($paymentsById[$accountId])
-                    ? $paymentsById[$accountId]
-                    : null;
-                $accountLabel = $payment
-                    ? $payment->displayLabel()
-                    : ('Account #' . ($accountId ?: '—'));
-            }
+                $accountId = $split->payment_account;
+                $groupKey = $paymentMethod === 'cash'
+                    ? 'cash'
+                    : $paymentMethod . ':' . ($accountId ?: 'none');
 
-            $methodLabel = isset($methodLabels[$paymentMethod])
-                ? $methodLabels[$paymentMethod]
-                : ucfirst(str_replace('_', ' ', $paymentMethod));
+                $accountLabel = 'Cash';
+                if ($paymentMethod !== 'cash') {
+                    $payment = $accountId && isset($paymentsById[$accountId])
+                        ? $paymentsById[$accountId]
+                        : null;
+                    $accountLabel = $payment
+                        ? $payment->displayLabel()
+                        : ('Account #' . ($accountId ?: '—'));
+                }
 
-            if (!isset($summaryMap[$groupKey])) {
-                $summaryMap[$groupKey] = [
-                    'method' => $paymentMethod,
+                $methodLabel = isset($methodLabels[$paymentMethod])
+                    ? $methodLabels[$paymentMethod]
+                    : ucfirst(str_replace('_', ' ', $paymentMethod));
+
+                if (!isset($summaryMap[$groupKey])) {
+                    $summaryMap[$groupKey] = [
+                        'method' => $paymentMethod,
+                        'method_label' => $methodLabel,
+                        'account_label' => $accountLabel,
+                        'orders_count' => 0,
+                        'total_received' => 0,
+                    ];
+                }
+
+                $summaryMap[$groupKey]['orders_count']++;
+                $summaryMap[$groupKey]['total_received'] += (float) $split->amount;
+
+                $details[] = [
+                    'source' => 'ledger',
+                    'bill_number' => $ledger->bill_number ?: ('Ledger #' . $ledger->id),
+                    'tanggal' => $ledger->transaction_date,
+                    'customer' => optional($ledger->customer)->nama,
+                    'salesperson' => optional($ledger->salesman)->name,
+                    'status' => 'ledger',
                     'method_label' => $methodLabel,
                     'account_label' => $accountLabel,
-                    'orders_count' => 0,
-                    'total_received' => 0,
+                    'total_paid' => (float) $split->amount,
                 ];
             }
-
-            $summaryMap[$groupKey]['orders_count']++;
-            $summaryMap[$groupKey]['total_received'] += (float) $ledger->amount_paid;
-
-            $details[] = [
-                'source' => 'ledger',
-                'bill_number' => $ledger->bill_number ?: ('Ledger #' . $ledger->id),
-                'tanggal' => $ledger->transaction_date,
-                'customer' => optional($ledger->customer)->nama,
-                'salesperson' => optional($ledger->salesman)->name,
-                'status' => 'ledger',
-                'method_label' => $methodLabel,
-                'account_label' => $accountLabel,
-                'total_paid' => (float) $ledger->amount_paid,
-            ];
         }
 
         usort($details, function ($a, $b) {

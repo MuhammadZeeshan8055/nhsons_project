@@ -74,5 +74,15 @@ class Ledger extends Model
 
     }
 
+
+
+    public function paymentSplits()
+
+    {
+
+        return $this->hasMany(LedgerPayment::class);
+
+    }
+
 }
 

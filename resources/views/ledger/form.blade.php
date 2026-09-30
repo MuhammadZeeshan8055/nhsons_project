@@ -77,24 +77,57 @@
                             </div>
 
                             <div class="form-group" id="ledger-payment-section" style="display:none;">
-                                <label>Payment received by</label>
-                                <input type="hidden" name="payment_method" id="payment_method" value="">
-                                <input type="hidden" name="payment_account" id="payment_account" value="">
+                                <p class="ledger-pay-section-title">Payment received by</p>
 
-                                <div class="btn-group btn-group-justified ledger-pay-methods" style="margin-bottom:8px;" id="ledger-pay-methods">
+                                <div class="ledger-pay-splits-list ledger-pay-split-only" id="ledger-pay-splits-list"></div>
+                                <div id="ledger-pay-hidden-inputs"></div>
+
+                                <input type="hidden" id="payment_method" value="">
+                                <input type="hidden" id="payment_account" value="">
+
+                                <div class="ledger-pay-method-grid" id="ledger-pay-method-grid">
                                     @foreach(($paymentOptions['methods'] ?? []) as $method)
-                                        <div class="btn-group">
-                                            <button type="button" class="btn btn-default ledger-pay-method" data-method="{{ $method['id'] }}">
-                                                {{ $method['label'] }}
-                                            </button>
-                                        </div>
+                                        <button type="button"
+                                                class="ledger-pay-method-btn"
+                                                data-method="{{ $method['id'] }}"
+                                                data-needs-account="{{ !empty($method['needs_account']) ? '1' : '0' }}">
+                                            <span class="ledger-pay-icon">
+                                                @if($method['id'] === 'cash')
+                                                    ₨
+                                                @elseif($method['id'] === 'easypaisa')
+                                                    EP
+                                                @elseif($method['id'] === 'jazzcash')
+                                                    JC
+                                                @else
+                                                    BA
+                                                @endif
+                                            </span>
+                                            <span>{{ $method['label'] }}</span>
+                                        </button>
                                     @endforeach
                                 </div>
 
-                                <select class="form-control" id="ledger-pay-account" style="display:none;">
-                                    <option value="">-- Select account --</option>
-                                </select>
-                                <p class="help-block" id="ledger-pay-summary" style="margin-top:6px;"></p>
+                                <div class="ledger-pay-account-wrap" id="ledger-pay-account-wrap">
+                                    <label class="ledger-pay-label" style="margin-top:4px;">Account</label>
+                                    <div class="ledger-pay-account-list" id="ledger-pay-account-list"></div>
+                                </div>
+
+                                <div class="ledger-pay-selected-summary" id="ledger-pay-summary"></div>
+
+                                <div class="ledger-pay-amount-wrap ledger-pay-split-only">
+                                    <label class="ledger-pay-label" for="ledger_composer_pay_amount">Amount for this method</label>
+                                    <input type="number" step="any" id="ledger_composer_pay_amount" class="form-control" placeholder="e.g. 10000" inputmode="decimal">
+                                </div>
+
+                                <button type="button" id="ledger-add-pay-row" class="btn btn-success ledger-pay-split-only">
+                                    <i class="fa fa-plus"></i> Add this payment
+                                </button>
+
+                                <label class="ledger-pay-split-toggle">
+                                    <input type="checkbox" id="ledger-pay-split-toggle">
+                                    Split payment (Cash + Bank etc.)
+                                </label>
+                                <p class="ledger-pay-split-hint ledger-pay-split-only">Tap method → account → amount → Add. Repeat for each part.</p>
                             </div>
                         </div>
 

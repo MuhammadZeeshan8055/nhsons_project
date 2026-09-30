@@ -7,6 +7,7 @@ use App\Helpers\AccountLedgerHelper;
 use App\Helpers\LedgerHelper;
 use App\Helpers\PaymentHelper;
 use App\Ledger;
+use App\LedgerPayment;
 use App\Payment;
 use App\User;
 use Illuminate\Http\Request;
@@ -107,7 +108,7 @@ class LedgerController extends Controller
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
 
-        $query = Ledger::with(['customer', 'paymentAccount']);
+        $query = Ledger::with(['customer', 'paymentAccount', 'paymentSplits']);
 
         if (!empty($customerId)) {
             $query->where('customer_id', $customerId);
@@ -151,13 +152,11 @@ class LedgerController extends Controller
             })
             ->addColumn('description', function ($ledger) use ($paymentsById) {
                 $text = $ledger->description ? $ledger->description : '-';
-                if ($ledger->amount_paid > 0 && $ledger->payment_method) {
-                    $paymentLabel = PaymentHelper::formatPaymentLabel(
-                        $ledger->payment_method,
-                        $ledger->payment_account,
-                        $paymentsById
-                    );
-                    $text .= '<br><small class="text-muted">' . e($paymentLabel) . '</small>';
+                if ($ledger->amount_paid > 0) {
+                    $paymentLabel = PaymentHelper::formatPaymentSplitsLabel($ledger, $paymentsById);
+                    if ($paymentLabel !== '') {
+                        $text .= '<br><small class="text-muted">' . e($paymentLabel) . '</small>';
+                    }
                 }
                 return $text;
             })
@@ -252,7 +251,7 @@ class LedgerController extends Controller
         if ($isSalesperson) {
             if (!empty($customerId)) {
                 $selectedCustomer = Customer::find($customerId);
-                $query = Ledger::with(['customer', 'paymentAccount'])
+                $query = Ledger::with(['customer', 'paymentAccount', 'paymentSplits'])
                     ->where('customer_id', $customerId)
                     ->orderBy('transaction_date', 'asc')
                     ->orderBy('id', 'asc');
@@ -280,7 +279,7 @@ class LedgerController extends Controller
                 }
             } else {
                 // Date search: received amounts only (no sale-bill rows)
-                $query = Ledger::with(['customer', 'paymentAccount'])
+                $query = Ledger::with(['customer', 'paymentAccount', 'paymentSplits'])
                     ->where('salesman_id', auth()->id())
                     ->where('amount_paid', '>', 0)
                     ->where(function ($q) {
@@ -364,6 +363,11 @@ class LedgerController extends Controller
         $amount = $request->input('ledger_amount', $request->input(
             $entryType === 'charge' ? 'bill_amount' : 'amount_paid'
         ));
+
+        $paymentSplits = [];
+        $paymentMethod = null;
+        $paymentAccount = null;
+
         if ($entryType === 'charge') {
             $request->merge([
                 'bill_amount' => $amount,
@@ -372,9 +376,52 @@ class LedgerController extends Controller
                 'payment_account' => null,
             ]);
         } else {
+            // Prefer split arrays (same as pending orders); fall back to single method fields
+            $hasSplitArrays = $request->has('pay_method') || $request->has('pay_amount');
+            if ($hasSplitArrays) {
+                $paymentResult = PaymentHelper::validatePaymentSplits(
+                    $request->input('pay_method', []),
+                    $request->input('pay_account', []),
+                    $request->input('pay_amount', [])
+                );
+
+                if (!empty($paymentResult['error'])) {
+                    return response()->json(['message' => $paymentResult['error']], 422);
+                }
+
+                $paymentSplits = $paymentResult['splits'];
+                if (empty($paymentSplits)) {
+                    return response()->json(['message' => 'Please select how payment was received.'], 422);
+                }
+
+                $amount = $paymentResult['total_paid'];
+                $paymentMethod = $paymentSplits[0]['payment_method'];
+                $paymentAccount = $paymentSplits[0]['payment_account'];
+            } else {
+                $single = PaymentHelper::validateSinglePayment(
+                    $request->input('payment_method'),
+                    $request->input('payment_account'),
+                    $amount
+                );
+                if (!empty($single['error'])) {
+                    return response()->json(['message' => $single['error']], 422);
+                }
+                $paymentMethod = $single['payment_method'];
+                $paymentAccount = $single['payment_account'];
+                if ($paymentMethod) {
+                    $paymentSplits = [[
+                        'payment_method' => $paymentMethod,
+                        'payment_account' => $paymentAccount,
+                        'amount' => round((float) $amount, 2),
+                    ]];
+                }
+            }
+
             $request->merge([
                 'bill_amount' => 0,
                 'amount_paid' => $amount,
+                'payment_method' => $paymentMethod,
+                'payment_account' => $paymentAccount,
             ]);
         }
 
@@ -408,38 +455,21 @@ class LedgerController extends Controller
             'description.required' => 'Please enter a description (e.g. Builty, Bykea).',
         ]);
 
-        $paymentResult = [
-            'error' => null,
-            'payment_method' => null,
-            'payment_account' => null,
-        ];
-
-        if ($entryType === 'payment') {
-            $paymentResult = PaymentHelper::validateSinglePayment(
-                $request->input('payment_method'),
-                $request->input('payment_account'),
-                $validatedData['amount_paid']
-            );
-
-            if (!empty($paymentResult['error'])) {
-                return response()->json(['message' => $paymentResult['error']], 422);
-            }
-        }
-
         try {
             $ledger = Ledger::create([
                 'customer_id' => $validatedData['customer_id'],
                 'salesman_id' => $validatedData['salesman_id'],
                 'bill_amount' => $validatedData['bill_amount'],
                 'amount_paid' => $validatedData['amount_paid'],
-                'payment_method' => $paymentResult['payment_method'],
-                'payment_account' => $paymentResult['payment_account'],
+                'payment_method' => $paymentMethod,
+                'payment_account' => $paymentAccount,
                 'description' => $validatedData['description'] ?? null,
                 'transaction_date' => $validatedData['transaction_date'],
             ]);
 
             // Only payments sync into account cash book / Payment Received
             if ($entryType === 'payment') {
+                $this->syncPaymentSplits($ledger, $paymentSplits);
                 AccountLedgerHelper::syncFromLedger($ledger);
             }
 
@@ -448,6 +478,20 @@ class LedgerController extends Controller
             ]);
         } catch (\Exception $e) {
             return response()->json(['message' => 'Error creating ledger'], 500);
+        }
+    }
+
+    protected function syncPaymentSplits(Ledger $ledger, array $splits)
+    {
+        $ledger->paymentSplits()->delete();
+
+        foreach ($splits as $split) {
+            LedgerPayment::create([
+                'ledger_id' => $ledger->id,
+                'payment_method' => $split['payment_method'],
+                'payment_account' => $split['payment_account'],
+                'amount' => $split['amount'],
+            ]);
         }
     }
 
@@ -476,12 +520,24 @@ class LedgerController extends Controller
             return abort(403, 'Only admin can delete ledger');
         }
 
-        $ledger = Ledger::find($id);
+        $ledger = Ledger::with('paymentSplits')->find($id);
         if ($ledger) {
-            $paymentId = AccountLedgerHelper::resolvePaymentId($ledger->payment_method, $ledger->payment_account);
+            $touched = [];
+            $splits = PaymentHelper::splitsForLedger($ledger);
+            foreach ($splits as $split) {
+                $paymentId = AccountLedgerHelper::resolvePaymentId(
+                    $split->payment_method,
+                    $split->payment_account
+                );
+                if ($paymentId !== false) {
+                    $touched[] = $paymentId;
+                }
+            }
+
             \App\AccountLedger::where('source', 'ledger')->where('source_id', $ledger->id)->delete();
             Ledger::destroy($id);
-            if ($paymentId !== false) {
+
+            foreach (array_unique($touched, SORT_REGULAR) as $paymentId) {
                 AccountLedgerHelper::rebuild($paymentId);
             }
         }
