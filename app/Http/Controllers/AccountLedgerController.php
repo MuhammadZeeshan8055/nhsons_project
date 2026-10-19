@@ -41,9 +41,30 @@ class AccountLedgerController extends Controller
             $selectedKey = 'cash';
         }
 
-        $history = AccountLedger::forAccount($paymentId)
-            ->orderBy('transaction_date', 'asc')
-            ->orderBy('id', 'asc')
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+        $name = trim((string) $request->input('name', ''));
+
+        $query = AccountLedger::forAccount($paymentId);
+
+        if ($dateFrom) {
+            $query->whereDate('transaction_date', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $query->whereDate('transaction_date', '<=', $dateTo);
+        }
+        if ($name !== '') {
+            $like = '%' . $name . '%';
+            $query->where(function ($q) use ($like) {
+                $q->where('to_whom', 'like', $like)
+                    ->orWhere('description', 'like', $like)
+                    ->orWhere('reference', 'like', $like);
+            });
+        }
+
+        $history = $query
+            ->orderBy('transaction_date', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
 
         return view('account_ledgers.index', compact(
@@ -51,7 +72,10 @@ class AccountLedgerController extends Controller
             'selected',
             'selectedKey',
             'paymentId',
-            'history'
+            'history',
+            'dateFrom',
+            'dateTo',
+            'name'
         ));
     }
 
