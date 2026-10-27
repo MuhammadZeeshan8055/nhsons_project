@@ -405,6 +405,14 @@ class PendingOrderController extends Controller
             ], 400);
         }
 
+        $priceErrors = $this->collectPriceRangeErrors($request->product_id, $request->price);
+        if (!empty($priceErrors)) {
+            return response()->json([
+                'success' => false,
+                'message' => implode("\n", $priceErrors),
+            ], 422);
+        }
+
         $grandTotal = 0;
         foreach ($request->total as $lineTotal) {
             $grandTotal += (float) $lineTotal;
@@ -543,6 +551,14 @@ class PendingOrderController extends Controller
                 'message' => 'Stock validation failed',
                 'errors' => $stockErrors,
             ], 400);
+        }
+
+        $priceErrors = $this->collectPriceRangeErrors($request->product_id, $request->price);
+        if (!empty($priceErrors)) {
+            return response()->json([
+                'success' => false,
+                'message' => implode("\n", $priceErrors),
+            ], 422);
         }
 
         $grandTotal = 0;
@@ -960,6 +976,51 @@ class PendingOrderController extends Controller
         }
 
         return $stockErrors;
+    }
+
+    /**
+     * Price limits by product name (same rules as sale order form JS).
+     * Spacer NH 45-250 | Clip NH 180-350 | Spacer STS 18-120 | Clip STS 130-260
+     */
+    protected function collectPriceRangeErrors(array $productIds, array $prices)
+    {
+        $errors = [];
+
+        foreach ($productIds as $index => $productId) {
+            $product = Product::find($productId);
+            if (!$product) {
+                continue;
+            }
+
+            $name = strtolower($product->nama);
+            $price = isset($prices[$index]) ? (float) $prices[$index] : null;
+            $min = null;
+            $max = null;
+
+            if (strpos($name, 'spacer') !== false && strpos($name, 'nh') !== false) {
+                $min = 45;
+                $max = 250;
+            } elseif (strpos($name, 'clip') !== false && strpos($name, 'nh') !== false) {
+                $min = 180;
+                $max = 350;
+            } elseif (strpos($name, 'spacer') !== false && strpos($name, 'sts') !== false) {
+                $min = 18;
+                $max = 120;
+            } elseif (strpos($name, 'clip') !== false && strpos($name, 'sts') !== false) {
+                $min = 130;
+                $max = 260;
+            }
+
+            if ($min === null || $price === null) {
+                continue;
+            }
+
+            if ($price < $min || $price > $max) {
+                $errors[] = "{$product->nama}: Price range ({$min} to {$max}) hai. Is se zyada/kam nahi lagayein.";
+            }
+        }
+
+        return $errors;
     }
 
     /**
