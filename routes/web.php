@@ -128,6 +128,8 @@ Route::group(['middleware' => 'auth'], function () {
     Route::post('account-ledgers/opening', 'AccountLedgerController@opening')->name('account-ledgers.opening');
     Route::post('account-ledgers/out', 'AccountLedgerController@out')->name('account-ledgers.out');
     Route::post('account-ledgers/in', 'AccountLedgerController@in')->name('account-ledgers.in');
+    Route::put('account-ledgers/{id}', 'AccountLedgerController@update')->name('account-ledgers.update');
+    Route::delete('account-ledgers/{id}', 'AccountLedgerController@destroy')->name('account-ledgers.destroy');
 
     // Admin: manage payment options (EasyPaisa / JazzCash / Bank)
     Route::get('payments', 'PaymentController@index')->name('payments.index');

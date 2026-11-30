@@ -41,8 +41,10 @@ class AccountLedgerHelper
             } else {
                 $balance += (float) $row->amount;
             }
-            $row->balance_after = $balance;
-            $row->save();
+
+            \DB::table('account_ledgers')
+                ->where('id', $row->id)
+                ->update(['balance_after' => $balance]);
         }
 
         return $balance;
@@ -60,18 +62,13 @@ class AccountLedgerHelper
             return null;
         }
 
-        $balance = self::balance($paymentId);
-        if ($type === 'out') {
-            $balance -= $amount;
-        } else {
-            $balance += $amount;
-        }
+        $paymentId = ($paymentId === '' || $paymentId === 'cash') ? null : $paymentId;
 
-        return AccountLedger::create([
-            'payment_id' => ($paymentId === '' || $paymentId === 'cash') ? null : $paymentId,
+        $row = AccountLedger::create([
+            'payment_id' => $paymentId,
             'type' => $type,
             'amount' => $amount,
-            'balance_after' => $balance,
+            'balance_after' => 0,
             'to_whom' => $extra['to_whom'] ?? null,
             'description' => $extra['description'] ?? null,
             'reference' => $extra['reference'] ?? null,
@@ -80,6 +77,11 @@ class AccountLedgerHelper
             'transaction_date' => $extra['transaction_date'] ?? date('Y-m-d'),
             'created_by' => $extra['created_by'] ?? (Auth::id() ?: null),
         ]);
+
+        // Recalculate all balances in date order (fixes backdated IN/OUT)
+        self::rebuild($paymentId);
+
+        return $row;
     }
 
     /** Starting balance — only once per account. */
@@ -117,6 +119,47 @@ class AccountLedgerHelper
             'source' => 'manual',
             'transaction_date' => $date ?: date('Y-m-d'),
         ]);
+    }
+
+    /** Update one entry, then rebuild balances. */
+    public static function updateEntry($id, array $data)
+    {
+        $row = AccountLedger::find($id);
+        if (!$row) {
+            return ['error' => 'Entry not found.'];
+        }
+
+        $amount = abs((float) ($data['amount'] ?? $row->amount));
+        if ($amount <= 0 && $row->type !== 'opening') {
+            return ['error' => 'Amount must be greater than 0.'];
+        }
+
+        \DB::table('account_ledgers')->where('id', $row->id)->update([
+            'amount' => $amount,
+            'to_whom' => array_key_exists('to_whom', $data) ? $data['to_whom'] : $row->to_whom,
+            'description' => array_key_exists('description', $data) ? $data['description'] : $row->description,
+            'transaction_date' => $data['transaction_date'] ?? $row->transaction_date,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        self::rebuild($row->payment_id);
+
+        return ['error' => null];
+    }
+
+    /** Delete one entry, then rebuild balances. */
+    public static function deleteEntry($id)
+    {
+        $row = AccountLedger::find($id);
+        if (!$row) {
+            return ['error' => 'Entry not found.'];
+        }
+
+        $paymentId = $row->payment_id;
+        \DB::table('account_ledgers')->where('id', $id)->delete();
+        self::rebuild($paymentId);
+
+        return ['error' => null];
     }
 
     /**

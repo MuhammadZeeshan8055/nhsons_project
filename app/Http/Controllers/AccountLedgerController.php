@@ -168,6 +168,71 @@ class AccountLedgerController extends Controller
             ->with('success', 'Payment in saved.');
     }
 
+    /** Edit an existing entry. */
+    public function update(Request $request, $id)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(401, 'Unauthorized');
+        }
+
+        $row = AccountLedger::findOrFail($id);
+
+        $rules = [
+            'account' => 'required|string',
+            'amount' => 'required|numeric|min:0',
+            'transaction_date' => 'required|date',
+            'description' => 'nullable|string|max:255',
+            'to_whom' => 'nullable|string|max:150',
+        ];
+
+        if ($row->type === 'out') {
+            $rules['amount'] = 'required|numeric|min:0.01';
+            $rules['to_whom'] = 'required|string|max:150';
+        } elseif ($row->type === 'in') {
+            $rules['amount'] = 'required|numeric|min:0.01';
+        }
+
+        $request->validate($rules);
+
+        $result = AccountLedgerHelper::updateEntry($id, [
+            'amount' => $request->input('amount'),
+            'to_whom' => $request->input('to_whom'),
+            'description' => $request->input('description'),
+            'transaction_date' => $request->input('transaction_date'),
+        ]);
+
+        if (!empty($result['error'])) {
+            return redirect()
+                ->route('account-ledgers.index', ['account' => $request->input('account')])
+                ->with('error', $result['error']);
+        }
+
+        return redirect()
+            ->route('account-ledgers.index', ['account' => $request->input('account')])
+            ->with('success', 'Entry updated.');
+    }
+
+    /** Delete an entry. */
+    public function destroy(Request $request, $id)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(401, 'Unauthorized');
+        }
+
+        $account = $request->input('account', 'cash');
+        $result = AccountLedgerHelper::deleteEntry($id);
+
+        if (!empty($result['error'])) {
+            return redirect()
+                ->route('account-ledgers.index', ['account' => $account])
+                ->with('error', $result['error']);
+        }
+
+        return redirect()
+            ->route('account-ledgers.index', ['account' => $account])
+            ->with('success', 'Entry deleted.');
+    }
+
     protected function paymentIdFromKey($key)
     {
         if ($key === 'cash' || $key === '' || $key === null) {

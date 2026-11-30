@@ -167,6 +167,12 @@
             justify-content: space-between;
             align-items: center;
         }
+        .acc-page .row-actions {
+            white-space: nowrap;
+        }
+        .acc-page .row-actions .btn {
+            margin-right: 2px;
+        }
     </style>
 @endsection
 
@@ -386,6 +392,7 @@
                                     <th class="text-right">In</th>
                                     <th class="text-right">Out</th>
                                     <th class="text-right">Balance</th>
+                                    <th class="text-center" style="width:100px;">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -417,10 +424,34 @@
                                             @endif
                                         </td>
                                         <td class="text-right"><strong>{{ number_format($row->balance_after, 2) }}</strong></td>
+                                        <td class="text-center row-actions">
+                                            <button type="button"
+                                                    class="btn btn-xs btn-primary btn-edit-entry"
+                                                    data-id="{{ $row->id }}"
+                                                    data-type="{{ $row->type }}"
+                                                    data-amount="{{ $row->amount }}"
+                                                    data-to-whom="{{ $row->to_whom }}"
+                                                    data-description="{{ $row->description }}"
+                                                    data-date="{{ $row->transaction_date }}"
+                                                    title="Edit">
+                                                <i class="fa fa-pencil"></i>
+                                            </button>
+                                            <form method="post"
+                                                  action="{{ route('account-ledgers.destroy', $row->id) }}"
+                                                  style="display:inline;"
+                                                  onsubmit="return confirm('Delete this entry? Balances will recalculate.');">
+                                                {{ csrf_field() }}
+                                                {{ method_field('DELETE') }}
+                                                <input type="hidden" name="account" value="{{ $selectedKey }}">
+                                                <button type="submit" class="btn btn-xs btn-danger" title="Delete">
+                                                    <i class="fa fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="7" class="empty-msg">
+                                        <td colspan="8" class="empty-msg">
                                             @if($dateFrom || $dateTo || $name)
                                                 No entries match these filters.
                                             @else
@@ -433,6 +464,45 @@
                         </table>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Edit entry modal --}}
+    <div class="modal fade" id="editEntryModal" tabindex="-1" role="dialog">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <form method="post" id="edit-entry-form" action="">
+                    {{ csrf_field() }}
+                    {{ method_field('PUT') }}
+                    <input type="hidden" name="account" value="{{ $selectedKey }}">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal">&times;</button>
+                        <h4 class="modal-title">Edit entry <small id="edit-entry-type" class="text-muted"></small></h4>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>Amount</label>
+                            <input type="number" step="0.01" min="0" name="amount" id="edit-amount" class="form-control" required>
+                        </div>
+                        <div class="form-group" id="edit-to-whom-wrap">
+                            <label>To whom</label>
+                            <input type="text" name="to_whom" id="edit-to-whom" class="form-control" maxlength="150">
+                        </div>
+                        <div class="form-group">
+                            <label>Date</label>
+                            <input type="date" name="transaction_date" id="edit-date" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Note <span class="text-muted">(optional)</span></label>
+                            <input type="text" name="description" id="edit-description" class="form-control" maxlength="255">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save changes</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -484,6 +554,33 @@
                 $('#acc-date-from').val('');
                 $('#acc-date-to').val('');
                 $('#acc-history-filter').submit();
+            });
+
+            var updateUrlBase = "{{ url('account-ledgers') }}";
+
+            $(document).on('click', '.btn-edit-entry', function () {
+                var btn = $(this);
+                var type = btn.data('type');
+                var id = btn.data('id');
+
+                $('#edit-entry-form').attr('action', updateUrlBase + '/' + id);
+                $('#edit-entry-type').text('(' + type + ')');
+                $('#edit-amount').val(btn.data('amount'));
+                $('#edit-to-whom').val(btn.data('to-whom') || '');
+                $('#edit-description').val(btn.data('description') || '');
+                $('#edit-date').val(btn.data('date'));
+
+                if (type === 'out') {
+                    $('#edit-to-whom-wrap').show();
+                    $('#edit-to-whom').prop('required', true);
+                    $('#edit-amount').attr('min', '0.01');
+                } else {
+                    $('#edit-to-whom-wrap').hide();
+                    $('#edit-to-whom').prop('required', false);
+                    $('#edit-amount').attr('min', type === 'opening' ? '0' : '0.01');
+                }
+
+                $('#editEntryModal').modal('show');
             });
         });
     </script>
