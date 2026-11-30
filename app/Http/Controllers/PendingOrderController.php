@@ -714,13 +714,15 @@ class PendingOrderController extends Controller
             $grandTotal = 0;
 
             foreach ($order->items as $item) {
+                $costPrice = $this->resolveCostPrice($item->product_id, $item->cost_price);
+
                 Product_Keluar::create([
                     'bill_number' => $order->bill_number,
                     'product_id' => $item->product_id,
                     'customer_id' => $order->customer_id,
                     'user_id' => $order->user_id,
                     'qty' => $item->qty,
-                    'cost_price' => $item->cost_price,
+                    'cost_price' => $costPrice,
                     'price' => $item->price,
                     'total' => $item->total,
                     'tanggal' => $order->tanggal,
@@ -1019,8 +1021,8 @@ class PendingOrderController extends Controller
     }
 
     /**
-     * Staff hide cost price; empty values would fail validation.
-     * Fill missing costs from the product record.
+     * Staff hide cost price; empty/0 values would save wrong cost.
+     * Fill missing or zero costs from the product record.
      */
     protected function normalizeCostPrices(Request $request)
     {
@@ -1031,7 +1033,8 @@ class PendingOrderController extends Controller
         foreach ($productIds as $index => $productId) {
             $value = isset($costs[$index]) ? $costs[$index] : null;
 
-            if ($value === null || $value === '' || !is_numeric($value)) {
+            // 0 / empty / invalid → use product cost_price
+            if ($value === null || $value === '' || !is_numeric($value) || (float) $value <= 0) {
                 $product = Product::find($productId);
                 $value = $product ? ($product->cost_price ?? 0) : 0;
             }
@@ -1040,5 +1043,17 @@ class PendingOrderController extends Controller
         }
 
         $request->merge(['cost_price' => $normalized]);
+    }
+
+    /** Use item cost, or product cost if item cost is missing/zero. */
+    protected function resolveCostPrice($productId, $itemCost)
+    {
+        if ($itemCost !== null && $itemCost !== '' && is_numeric($itemCost) && (float) $itemCost > 0) {
+            return (float) $itemCost;
+        }
+
+        $product = Product::find($productId);
+
+        return $product ? (float) ($product->cost_price ?? 0) : 0;
     }
 }

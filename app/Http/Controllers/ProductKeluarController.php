@@ -179,6 +179,8 @@ class ProductKeluarController extends Controller
      */
     public function store(Request $request)
     {
+        $this->normalizeCostPrices($request);
+
         $this->validate($request, [
             'bill_number' => 'required|unique:product_keluar',
             'product_id' => 'required|array',
@@ -1607,6 +1609,27 @@ class ProductKeluarController extends Controller
             ->get(['id', 'nama']);
 
         return response()->json($products);
+    }
+
+    /** Fill missing/zero cost from products table before save. */
+    protected function normalizeCostPrices(Request $request)
+    {
+        $productIds = $request->input('product_id', []);
+        $costs = $request->input('cost_price', []);
+        $normalized = [];
+
+        foreach ($productIds as $index => $productId) {
+            $value = isset($costs[$index]) ? $costs[$index] : null;
+
+            if ($value === null || $value === '' || !is_numeric($value) || (float) $value <= 0) {
+                $product = Product::find($productId);
+                $value = $product ? ($product->cost_price ?? 0) : 0;
+            }
+
+            $normalized[$index] = $value;
+        }
+
+        $request->merge(['cost_price' => $normalized]);
     }
 
 }
