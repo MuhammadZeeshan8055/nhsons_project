@@ -784,6 +784,9 @@ class ProductKeluarController extends Controller
                         $costPrice = $item->cost_price ?? 0;
                         
                         $profit = ($item->price - $costPrice) * $item->qty;
+                        if ($profit < 0) {
+                            $profit = 0;
+                        }
 
                         $lineItem = [
                             'product_name' => $item->product->nama,
