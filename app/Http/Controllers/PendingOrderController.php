@@ -14,6 +14,7 @@ use App\PendingOrderItem;
 use App\PendingOrderPayment;
 use App\Product;
 use App\Product_Keluar;
+use App\ProductPriceRange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -978,45 +979,39 @@ class PendingOrderController extends Controller
         return $stockErrors;
     }
 
-    /**
-     * Price limits by product name (same rules as sale order form JS).
-     * Spacer NH 45-250 | Clip NH 180-350 | Spacer STS 18-120 | Clip STS 130-260
-     */
+    // Check sale order prices against admin Price Ranges page
     protected function collectPriceRangeErrors(array $productIds, array $prices)
     {
         $errors = [];
 
         foreach ($productIds as $index => $productId) {
             $product = Product::find($productId);
+
+            // Skip bad product id
             if (!$product) {
                 continue;
             }
 
-            $name = strtolower($product->nama);
-            $price = isset($prices[$index]) ? (float) $prices[$index] : null;
-            $min = null;
-            $max = null;
-
-            if (strpos($name, 'spacer') !== false && strpos($name, 'nh') !== false) {
-                $min = 45;
-                $max = 250;
-            } elseif (strpos($name, 'clip') !== false && strpos($name, 'nh') !== false) {
-                $min = 180;
-                $max = 350;
-            } elseif (strpos($name, 'spacer') !== false && strpos($name, 'sts') !== false) {
-                $min = 18;
-                $max = 120;
-            } elseif (strpos($name, 'clip') !== false && strpos($name, 'sts') !== false) {
-                $min = 130;
-                $max = 260;
+            // Price typed by salesperson for this product line
+            if (!isset($prices[$index])) {
+                continue;
             }
+            $price = (float) $prices[$index];
 
-            if ($min === null || $price === null) {
+            // Find matching range from DB (Spacer NH / Clip NH / etc.)
+            $range = ProductPriceRange::findByProductName($product->nama);
+
+            // Other products have no limit
+            if (!$range) {
                 continue;
             }
 
+            $min = (float) $range->min_price;
+            $max = (float) $range->max_price;
+
+            // Out of range? Add error message
             if ($price < $min || $price > $max) {
-                $errors[] = "{$product->nama}: Price range ({$min} to {$max}) hai. Is se zyada/kam nahi lagayein.";
+                $errors[] = $product->nama . ': Price range (' . $min . ' to ' . $max . ') hai. Is se zyada/kam nahi lagayein.';
             }
         }
 

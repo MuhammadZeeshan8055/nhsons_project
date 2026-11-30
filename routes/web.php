@@ -138,4 +138,8 @@ Route::group(['middleware' => 'auth'], function () {
     Route::patch('payments/{id}', 'PaymentController@update');
     Route::delete('payments/{id}', 'PaymentController@destroy')->name('payments.destroy');
 
+    // Admin: sale order product price ranges (Spacer/Clip NH & STS)
+    Route::get('price-ranges', 'ProductPriceRangeController@index')->name('price-ranges.index');
+    Route::put('price-ranges', 'ProductPriceRangeController@update')->name('price-ranges.update');
+
 });
