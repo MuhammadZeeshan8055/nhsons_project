@@ -50,16 +50,16 @@ class BillNumberHelper
         sort($nums);
         $nums = array_values(array_unique($nums));
 
+        // First free number from start. Only advance on exact hits so a gap
+        // (e.g. series AB2701 with an old AB2800) still returns AB2701 — do not
+        // leap over unused numbers just because a higher bill exists nearby.
         $next = $start;
         foreach ($nums as $num) {
-            if ($num < $next) {
-                continue;
-            }
-            // Bill book in use: skip huge jumps (bad/old numbers outside this book)
-            if ($hasSeries && $num > $next + 100) {
+            if ($num === $next) {
+                $next = $num + 1;
+            } elseif ($num > $next) {
                 break;
             }
-            $next = $num + 1;
         }
 
         return $prefix . $next;
