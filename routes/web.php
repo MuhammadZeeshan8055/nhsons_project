@@ -76,7 +76,7 @@ Route::group(['middleware' => 'auth'], function () {
 
 	Route::resource('productsIn', 'ProductMasukController');
 	Route::get('/apiProductsIn', 'ProductMasukController@apiProductsIn')->name('api.productsIn');
-	Route::get('/productsIn-group/{supplierId}/{tanggal}', 'ProductMasukController@getGroupData')->name('productsIn.groupData');
+	Route::get('/productsIn-group/{billNumber}', 'ProductMasukController@getGroupData')->name('productsIn.groupData');
 	Route::post('/productsIn-group/delete', 'ProductMasukController@destroyGroup')->name('productsIn.destroyGroup');
 	Route::get('/exportProductMasukAll', 'ProductMasukController@exportProductMasukAll')->name('exportPDF.productMasukAll');
 	Route::get('/exportProductMasukAllExcel', 'ProductMasukController@exportExcel')->name('exportExcel.productMasukAll');

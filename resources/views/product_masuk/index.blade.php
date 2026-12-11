@@ -119,11 +119,10 @@
                 orderable: false,
                 searchable: false,
                 render: function(data, type, row) {
-                    var supplierId = row.supplier_id;
-                    var tanggal = row.tanggal;
-                    var html = '<a href="javascript:void(0)" onclick="viewGroup(' + supplierId + ', \'' + tanggal + '\')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a>';
+                    var billNumber = row.bill_number;
+                    var html = '<a href="javascript:void(0)" onclick="viewGroup(\'' + billNumber + '\')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a>';
                     @if (auth()->user()->role === 'admin')
-                    html += ' <a href="javascript:void(0)" onclick="deleteGroup(' + supplierId + ', \'' + tanggal + '\')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
+                    html += ' <a href="javascript:void(0)" onclick="deleteGroup(\'' + billNumber + '\')" class="btn btn-danger btn-xs"><i class="glyphicon glyphicon-trash"></i> Delete</a>';
                     @endif
                     return html;
                 }
@@ -144,14 +143,14 @@
         $('.modal-title').text('Add New Purchase');
     }
 
-    function viewGroup(supplierId, tanggal) {
+    function viewGroup(billNumber) {
         $('#view-group-form').modal('show');
         $('#view-group-form .modal-title').text('View Purchase');
         $('#view-group-body').html('<p class="text-center">Loading...</p>');
         $('#view-group-footer').html('');
 
         $.ajax({
-            url: "{{ url('/productsIn-group') }}/" + supplierId + "/" + encodeURIComponent(tanggal),
+            url: "{{ url('/productsIn-group') }}/" + encodeURIComponent(billNumber),
             type: 'GET',
             dataType: 'json',
             success: function(data) {
@@ -224,7 +223,7 @@
         });
     }
 
-    function deleteGroup(supplierId, tanggal) {
+    function deleteGroup(billNumber) {
         var csrf_token = $('meta[name="csrf-token"]').attr('content');
         swal({
             title: 'Are you sure?',
@@ -240,8 +239,7 @@
                 type: "POST",
                 data: {
                     '_token': csrf_token,
-                    'supplier_id': supplierId,
-                    'tanggal': tanggal
+                    'bill_number': billNumber
                 },
                 success: function(data) {
                     table.ajax.reload();

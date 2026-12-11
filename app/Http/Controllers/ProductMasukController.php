@@ -102,12 +102,16 @@ class ProductMasukController extends Controller
             'tanggal'        => 'required|date',
         ]);
     
+        // One bill number for this whole form submit
+        $billNumber = 'PIN' . date('YmdHis') . rand(10, 99);
+
         // Loop through each product
         foreach ($request->product_id as $index => $productId) {
             // Calculate total price for each product
             $totalPrice = $request->qty[$index] * $request->price[$index];
     
             Product_Masuk::create([
+                'bill_number'    => $billNumber,
                 'product_id'     => $productId,
                 'supplier_id'    => $request->supplier_id,
                 'qty'            => $request->qty[$index],
@@ -207,13 +211,10 @@ class ProductMasukController extends Controller
     public function destroyGroup(Request $request)
     {
         $this->validate($request, [
-            'supplier_id' => 'required|integer',
-            'tanggal'     => 'required|date',
+            'bill_number' => 'required',
         ]);
 
-        Product_Masuk::where('supplier_id', $request->supplier_id)
-            ->whereDate('tanggal', $request->tanggal)
-            ->delete();
+        Product_Masuk::where('bill_number', $request->bill_number)->delete();
 
         return response()->json([
             'success' => true,
@@ -223,17 +224,16 @@ class ProductMasukController extends Controller
 
     public function apiProductsIn()
     {
-        // Group purchases by supplier + date (same day / same supplier = one row)
+        // Group purchases by bill_number (one form submit = one bill)
         $groups = Product_Masuk::with('supplier')
             ->get()
-            ->groupBy(function ($item) {
-                return $item->supplier_id . '|' . $item->tanggal;
-            })
+            ->groupBy('bill_number')
             ->map(function ($group) {
                 $first = $group->first();
 
                 return (object) [
                     'id'            => $first->id,
+                    'bill_number'   => $first->bill_number,
                     'supplier_id'   => $first->supplier_id,
                     'supplier_name' => optional($first->supplier)->nama,
                     'tanggal'       => $first->tanggal,
@@ -251,13 +251,12 @@ class ProductMasukController extends Controller
     }
 
     /**
-     * Return all product lines for a supplier + date group (for View modal).
+     * Return all product lines for a bill (for View modal).
      */
-    public function getGroupData($supplierId, $tanggal)
+    public function getGroupData($billNumber)
     {
         $items = Product_Masuk::with(['product.category', 'supplier'])
-            ->where('supplier_id', $supplierId)
-            ->whereDate('tanggal', $tanggal)
+            ->where('bill_number', $billNumber)
             ->get();
 
         if ($items->isEmpty()) {
@@ -278,6 +277,7 @@ class ProductMasukController extends Controller
         });
 
         return response()->json([
+            'bill_number'   => $first->bill_number,
             'supplier_id'   => $first->supplier_id,
             'supplier_name' => optional($first->supplier)->nama,
             'tanggal'       => $first->tanggal,
