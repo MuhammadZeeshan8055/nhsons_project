@@ -300,8 +300,18 @@
                                     <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required placeholder="0.00">
                                 </div>
                                 <div class="form-group">
+                                    <label>Supplier <span class="text-muted">(optional)</span></label>
+                                    <select name="supplier_id" class="form-control">
+                                        <option value="">-- Not a supplier --</option>
+                                        @foreach(($suppliers ?? []) as $id => $name)
+                                            <option value="{{ $id }}">{{ $name }}</option>
+                                        @endforeach
+                                    </select>
+                                    <small class="text-muted">If selected, amount is also reduced from supplier ledger.</small>
+                                </div>
+                                <div class="form-group">
                                     <label>To whom</label>
-                                    <input type="text" name="to_whom" class="form-control" placeholder="Name" required>
+                                    <input type="text" name="to_whom" class="form-control" placeholder="Name (or leave blank if supplier selected)">
                                 </div>
                                 <div class="form-group">
                                     <label>Date</label>

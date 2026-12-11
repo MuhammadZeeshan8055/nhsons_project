@@ -113,6 +113,22 @@
                     <div class="col-md-12">
                         <button type="button" id="add-product" class="btn btn-danger btn-sm btn-outline-primary" style="margin-top:5%;margin-bottom:5%">+ Add Product</button>
                     </div>
+
+                    <hr>
+                    <div class="row">
+                        <div class="col-md-4">
+                            <label class="control-label">Paid Now <span class="text-muted">(optional)</span></label>
+                            <input type="number" step="0.01" min="0" class="form-control" name="paid_amount" id="paid_amount" value="0" placeholder="0.00">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="control-label">Pay From</label>
+                            <select name="payment_account" id="payment_account" class="form-control">
+                                @foreach(($accounts ?? []) as $acc)
+                                    <option value="{{ $acc['key'] }}">{{ $acc['label'] }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
                     
                 </div>
 

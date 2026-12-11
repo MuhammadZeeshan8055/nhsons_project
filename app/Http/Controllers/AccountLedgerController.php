@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\AccountLedger;
+use App\Supplier;
+use App\SupplierLedger;
 use App\Helpers\AccountLedgerHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -67,6 +69,8 @@ class AccountLedgerController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
+        $suppliers = Supplier::orderBy('nama', 'ASC')->pluck('nama', 'id');
+
         return view('account_ledgers.index', compact(
             'accounts',
             'selected',
@@ -75,7 +79,8 @@ class AccountLedgerController extends Controller
             'history',
             'dateFrom',
             'dateTo',
-            'name'
+            'name',
+            'suppliers'
         ));
     }
 
@@ -120,20 +125,50 @@ class AccountLedgerController extends Controller
         $request->validate([
             'account' => 'required|string',
             'amount' => 'required|numeric|min:0.01',
-            'to_whom' => 'required|string|max:150',
+            'to_whom' => 'nullable|string|max:150',
+            'supplier_id' => 'nullable|integer',
             'transaction_date' => 'required|date',
             'description' => 'nullable|string|max:255',
         ]);
 
         $paymentId = $this->paymentIdFromKey($request->input('account'));
+        $supplierId = $request->input('supplier_id');
+        $toWhom = trim((string) $request->input('to_whom'));
+
+        // If supplier chosen, use supplier name when "to whom" is empty
+        if ($supplierId) {
+            $supplier = Supplier::find($supplierId);
+            if ($supplier && $toWhom === '') {
+                $toWhom = $supplier->nama;
+            }
+        }
+
+        if ($toWhom === '') {
+            return redirect()
+                ->route('account-ledgers.index', ['account' => $request->input('account')])
+                ->with('error', 'Please enter a name or choose a supplier.');
+        }
 
         AccountLedgerHelper::addOut(
             $paymentId,
             $request->input('amount'),
-            $request->input('to_whom'),
+            $toWhom,
             $request->input('transaction_date'),
             $request->input('description')
         );
+
+        // Also reduce supplier remaining balance
+        if ($supplierId) {
+            SupplierLedger::create([
+                'supplier_id' => $supplierId,
+                'bill_number' => null,
+                'bill_amount' => 0,
+                'amount_paid' => $request->input('amount'),
+                'payment_account' => $paymentId,
+                'description' => $request->input('description') ?: ('Payment from account'),
+                'transaction_date' => $request->input('transaction_date'),
+            ]);
+        }
 
         return redirect()
             ->route('account-ledgers.index', ['account' => $request->input('account')])

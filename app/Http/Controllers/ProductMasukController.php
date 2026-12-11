@@ -7,7 +7,9 @@ use App\Exports\ExportProdukMasuk;
 use App\Product;
 use App\Product_Masuk;
 use App\Supplier;
+use App\SupplierLedger;
 use App\Category;
+use App\Helpers\AccountLedgerHelper;
 use PDF;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTables;
@@ -37,8 +39,9 @@ class ProductMasukController extends Controller
             ->get()
             ->pluck('nama', 'id');
 
+        $accounts = AccountLedgerHelper::accountList();
         $invoice_data = Product_Masuk::all();
-        return view('product_masuk.index', compact('categories', 'products', 'suppliers', 'invoice_data'));
+        return view('product_masuk.index', compact('categories', 'products', 'suppliers', 'accounts', 'invoice_data'));
     }
 
     /**
@@ -100,15 +103,19 @@ class ProductMasukController extends Controller
             'qty.*'          => 'required|numeric',
             'price.*'        => 'required|numeric',
             'tanggal'        => 'required|date',
+            'paid_amount'    => 'nullable|numeric|min:0',
+            'payment_account'=> 'nullable|string',
         ]);
     
         // One bill number for this whole form submit
         $billNumber = 'PIN' . date('YmdHis') . rand(10, 99);
+        $grandTotal = 0;
 
         // Loop through each product
         foreach ($request->product_id as $index => $productId) {
             // Calculate total price for each product
             $totalPrice = $request->qty[$index] * $request->price[$index];
+            $grandTotal += $totalPrice;
     
             Product_Masuk::create([
                 'bill_number'    => $billNumber,
@@ -125,13 +132,37 @@ class ProductMasukController extends Controller
             $product->qty += $request->qty[$index];
             $product->save();
         }
+
+        // Supplier ledger: purchase increases what we owe
+        $paidAmount = (float) ($request->paid_amount ?: 0);
+        $accountKey = $request->input('payment_account', 'cash');
+        $paymentId = ($accountKey === 'cash' || $accountKey === '' || $accountKey === null)
+            ? null
+            : (int) $accountKey;
+
+        SupplierLedger::create([
+            'supplier_id' => $request->supplier_id,
+            'bill_number' => $billNumber,
+            'bill_amount' => $grandTotal,
+            'amount_paid' => $paidAmount,
+            'payment_account' => $paidAmount > 0 ? $paymentId : null,
+            'description' => 'Purchase ' . $billNumber,
+            'transaction_date' => $request->tanggal,
+        ]);
+
+        // If paid now, also deduct from bank/cash
+        if ($paidAmount > 0) {
+            $supplier = Supplier::find($request->supplier_id);
+            AccountLedgerHelper::addOut(
+                $paymentId,
+                $paidAmount,
+                optional($supplier)->nama ?: 'Supplier',
+                $request->tanggal,
+                'Purchase payment ' . $billNumber
+            );
+        }
         
         return redirect()->route('productsIn.index')->with('success', 'Products In Created Successfully');
-    
-        // return response()->json([
-        //     'success'    => true,
-        //     'message'    => 'Products In Created'
-        // ]);
     }
 
     /**
@@ -215,6 +246,7 @@ class ProductMasukController extends Controller
         ]);
 
         Product_Masuk::where('bill_number', $request->bill_number)->delete();
+        SupplierLedger::where('bill_number', $request->bill_number)->delete();
 
         return response()->json([
             'success' => true,

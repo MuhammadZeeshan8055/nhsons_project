@@ -59,6 +59,7 @@
                     <li><a href="{{ route('customers.index') }}"><i class="fa fa-users"></i> <span>Customer</span></a></li>
                     <li><a href="{{ route('ledger.index') }}"><i class="fa fa-book"></i> <span>Ledger</span></a></li>
                     <li><a href="{{ route('suppliers.index') }}"><i class="fa fa-truck"></i> <span>Supplier</span></a></li>
+                    <li><a href="{{ route('supplier-ledgers.index') }}"><i class="fa fa-book"></i> <span>Supplier Ledger</span></a></li>
                     <li><a href="{{ url('/sale_report') }}"><i class="fa fa-minus"></i> <span>Sale Report</span></a></li>
                     <li><a href="{{ url('/salesperson_sales_track') }}"><i class="fa fa-minus"></i> <span>Salesperson Sales Track</span></a></li>
                     <li><a href="{{ route('productsOut.index') }}"><i class="fa fa-minus"></i> <span>Sale Order</span></a></li>

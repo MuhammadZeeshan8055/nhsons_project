@@ -131,6 +131,12 @@ Route::group(['middleware' => 'auth'], function () {
     Route::put('account-ledgers/{id}', 'AccountLedgerController@update')->name('account-ledgers.update');
     Route::delete('account-ledgers/{id}', 'AccountLedgerController@destroy')->name('account-ledgers.destroy');
 
+    // Admin: supplier ledger (opening + purchases + payments)
+    Route::get('supplier-ledgers', 'SupplierLedgerController@index')->name('supplier-ledgers.index');
+    Route::post('supplier-ledgers/opening', 'SupplierLedgerController@opening')->name('supplier-ledgers.opening');
+    Route::post('supplier-ledgers/payment', 'SupplierLedgerController@payment')->name('supplier-ledgers.payment');
+    Route::delete('supplier-ledgers/{id}', 'SupplierLedgerController@destroy')->name('supplier-ledgers.destroy');
+
     // Admin: manage payment options (EasyPaisa / JazzCash / Bank)
     Route::get('payments', 'PaymentController@index')->name('payments.index');
     Route::get('api/payments', 'PaymentController@apiPayments')->name('api.payments');
