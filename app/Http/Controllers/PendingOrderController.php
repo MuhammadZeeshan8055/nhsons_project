@@ -160,6 +160,28 @@ class PendingOrderController extends Controller
             ->addColumn('salesperson_name', function ($order) {
                 return optional($order->user)->name;
             })
+            ->filterColumn('customer_name', function ($query, $keyword) {
+                $query->whereHas('customer', function ($q) use ($keyword) {
+                    $q->where('nama', 'like', '%' . $keyword . '%');
+                });
+            })
+            ->filterColumn('salesperson_name', function ($query, $keyword) {
+                $query->whereHas('user', function ($q) use ($keyword) {
+                    $q->where('name', 'like', '%' . $keyword . '%');
+                });
+            })
+            ->orderColumn('customer_name', function ($query, $order) {
+                $direction = strtolower($order) === 'desc' ? 'desc' : 'asc';
+                $query->orderByRaw(
+                    '(select nama from customers where customers.id = pending_orders.customer_id limit 1) ' . $direction
+                );
+            })
+            ->orderColumn('salesperson_name', function ($query, $order) {
+                $direction = strtolower($order) === 'desc' ? 'desc' : 'asc';
+                $query->orderByRaw(
+                    '(select name from users where users.id = pending_orders.user_id limit 1) ' . $direction
+                );
+            })
             ->addColumn('action', function ($order) {
                 $html = '<a onclick="viewPending(' . $order->id . ')" class="btn btn-primary btn-xs"><i class="fa fa-eye"></i> View</a> ';
 
