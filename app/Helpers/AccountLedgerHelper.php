@@ -297,6 +297,85 @@ class AccountLedgerHelper
         }
     }
 
+    /**
+     * Attach customer name as from_whom for Bill / Ledger payment rows.
+     * Clears to_whom on those rows so "To whom" stays for money-out only.
+     */
+    public static function attachCustomerNames($rows)
+    {
+        if ($rows->isEmpty()) {
+            return $rows;
+        }
+
+        $pendingIds = $rows
+            ->where('source', 'pending_order')
+            ->pluck('source_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $ledgerIds = $rows
+            ->where('source', 'ledger')
+            ->pluck('source_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $pendingNames = [];
+        if (!empty($pendingIds)) {
+            $pendingNames = PendingOrder::with('customer')
+                ->whereIn('id', $pendingIds)
+                ->get()
+                ->mapWithKeys(function ($order) {
+                    return [$order->id => $order->customer ? $order->customer->nama : null];
+                })
+                ->all();
+        }
+
+        $ledgerNames = [];
+        if (!empty($ledgerIds)) {
+            $ledgerNames = \App\Ledger::with('customer')
+                ->whereIn('id', $ledgerIds)
+                ->get()
+                ->mapWithKeys(function ($ledger) {
+                    return [$ledger->id => $ledger->customer ? $ledger->customer->nama : null];
+                })
+                ->all();
+        }
+
+        foreach ($rows as $row) {
+            $row->from_whom = null;
+
+            if ($row->source === 'pending_order' || $row->source === 'ledger') {
+                $name = null;
+                if ($row->source === 'pending_order' && isset($pendingNames[$row->source_id])) {
+                    $name = $pendingNames[$row->source_id];
+                } elseif ($row->source === 'ledger' && isset($ledgerNames[$row->source_id])) {
+                    $name = $ledgerNames[$row->source_id];
+                }
+
+                // Fallback if an older sync stored the customer in to_whom
+                if (!$name && trim((string) $row->to_whom) !== '') {
+                    $name = $row->to_whom;
+                }
+
+                $row->from_whom = $name;
+
+                // Keep "To whom" empty for bill/ledger IN rows
+                if (trim((string) $row->to_whom) !== '') {
+                    \DB::table('account_ledgers')
+                        ->where('id', $row->id)
+                        ->update(['to_whom' => null]);
+                    $row->to_whom = null;
+                }
+            }
+        }
+
+        return $rows;
+    }
+
     /** Cash + all payment option accounts with balances (for the list page). */
     public static function accountList()
     {

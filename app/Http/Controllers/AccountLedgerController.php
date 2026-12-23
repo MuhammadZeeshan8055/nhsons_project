@@ -60,7 +60,26 @@ class AccountLedgerController extends Controller
             $query->where(function ($q) use ($like) {
                 $q->where('to_whom', 'like', $like)
                     ->orWhere('description', 'like', $like)
-                    ->orWhere('reference', 'like', $like);
+                    ->orWhere('reference', 'like', $like)
+                    // Match customer on older Bill / Ledger rows before to_whom was filled
+                    ->orWhere(function ($q2) use ($like) {
+                        $q2->where('source', 'pending_order')
+                            ->whereIn('source_id', function ($sub) use ($like) {
+                                $sub->select('pending_orders.id')
+                                    ->from('pending_orders')
+                                    ->join('customers', 'customers.id', '=', 'pending_orders.customer_id')
+                                    ->where('customers.nama', 'like', $like);
+                            });
+                    })
+                    ->orWhere(function ($q2) use ($like) {
+                        $q2->where('source', 'ledger')
+                            ->whereIn('source_id', function ($sub) use ($like) {
+                                $sub->select('ledgers.id')
+                                    ->from('ledgers')
+                                    ->join('customers', 'customers.id', '=', 'ledgers.customer_id')
+                                    ->where('customers.nama', 'like', $like);
+                            });
+                    });
             });
         }
 
@@ -68,6 +87,9 @@ class AccountLedgerController extends Controller
             ->orderBy('transaction_date', 'desc')
             ->orderBy('id', 'desc')
             ->get();
+
+        // Attach customer name as "From whom" for Bill / Ledger payment rows
+        AccountLedgerHelper::attachCustomerNames($history);
 
         $suppliers = Supplier::orderBy('nama', 'ASC')->pluck('nama', 'id');
 

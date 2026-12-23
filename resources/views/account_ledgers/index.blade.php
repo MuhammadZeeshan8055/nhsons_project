@@ -375,7 +375,7 @@
                                     <div class="form-group" style="margin-bottom:8px;">
                                         <label for="acc-name">Name</label>
                                         <input type="text" name="name" id="acc-name" class="form-control"
-                                               value="{{ $name }}" placeholder="To whom / note">
+                                               value="{{ $name }}" placeholder="Name / note">
                                     </div>
                                 </div>
                                 <div class="col-md-5 col-sm-12">
@@ -397,7 +397,7 @@
                                 <tr>
                                     <th>Date</th>
                                     <th>Type</th>
-                                    <th>To whom</th>
+                                    <th>Name</th>
                                     <th>Description</th>
                                     <th class="text-right">In</th>
                                     <th class="text-right">Out</th>
@@ -407,12 +407,15 @@
                             </thead>
                             <tbody>
                                 @forelse($history as $row)
+                                    @php
+                                        $partyName = !empty($row->from_whom) ? $row->from_whom : ($row->to_whom ?: null);
+                                    @endphp
                                     <tr>
                                         <td>{{ $row->transaction_date }}</td>
                                         <td>
                                             <span class="type-pill type-{{ $row->type }}">{{ $row->type }}</span>
                                         </td>
-                                        <td>{{ $row->to_whom ?: '—' }}</td>
+                                        <td>{{ $partyName ?: '—' }}</td>
                                         <td>
                                             {{ $row->description ?: '—' }}
                                             @if($row->reference)
